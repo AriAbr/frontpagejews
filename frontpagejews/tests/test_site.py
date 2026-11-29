@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime
 
 from django.core.management import call_command
 
-from frontpagejews import benchmarks, gdelt, site_data, views
+from frontpagejews import benchmarks, gdelt, nyt, site_data, views
 
 
 def cache_day(day, country_sets_by_domain, fetched_at=None):
@@ -19,6 +19,19 @@ def cache_day(day, country_sets_by_domain, fetched_at=None):
         summary["fetched_at"] = fetched_at
     path = gdelt.cache_path(date.fromisoformat(day))
     path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(summary))
+
+
+def cache_nyt_day(day, country_set_counts, complete=True):
+    """Cache one day's NYT summary, e.g. {"ISR": 3, "ISR,USA": 1}."""
+    domains = {
+        nyt.DOMAIN: {"articles": sum(country_set_counts.values()), "country_sets": country_set_counts}
+    }
+    summary = {"date": day, "domains": domains, "source": "search"}
+    if not complete:
+        summary["complete"] = False
+    path = nyt.cache_path(date.fromisoformat(day))
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(summary))
 
 
@@ -47,6 +60,29 @@ def describe_site_data():
         assert day["country_set_mentions_by_outlet"]["bbc"] == {"ISR": 3, "CHN,ISR": 1}
         assert day["country_set_mentions_by_outlet"]["fox"] == {"CHN": 1}
         assert day["country_set_mentions_by_outlet"]["npr"] == {}
+
+    def test_gives_the_nyts_mentions_from_its_own_day_files():
+        cache_day("2026-09-22", {"bbc.co.uk": {"ISR": 1}})
+        cache_nyt_day("2026-09-22", {"ISR": 2, "CHN,ISR": 1})
+
+        day = site_data.site_data()["days"][0]
+
+        assert day["country_set_mentions_by_outlet"]["nyt"] == {"ISR": 2, "CHN,ISR": 1}
+
+    def test_leaves_out_the_nyt_on_a_day_it_has_not_fetched():
+        cache_day("2026-09-22", {"bbc.co.uk": {"ISR": 1}})
+
+        day = site_data.site_data()["days"][0]
+
+        assert "nyt" not in day["country_set_mentions_by_outlet"]
+
+    def test_leaves_out_the_nyt_on_a_day_it_could_not_read_all_of():
+        cache_day("2026-09-22", {"bbc.co.uk": {"ISR": 1}})
+        cache_nyt_day("2026-09-22", {"ISR": 2}, complete=False)
+
+        day = site_data.site_data()["days"][0]
+
+        assert "nyt" not in day["country_set_mentions_by_outlet"]
 
     def test_counts_gaza_and_the_west_bank_as_israel():
         """An article about two or all three counts once"""

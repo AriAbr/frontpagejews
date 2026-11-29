@@ -13,7 +13,7 @@ downloads the month it shows.
 
 from datetime import UTC, datetime
 
-from frontpagejews import benchmarks, gdelt
+from frontpagejews import benchmarks, gdelt, nyt
 from frontpagejews.countries import country_name
 from frontpagejews.news_coverage import DAYS_SHOWN, HOME_COUNTRIES, OUTLETS, outlet_country_set_mentions
 
@@ -57,18 +57,35 @@ def with_figures_merged_into_focus(figures):
 
 
 def load_country_set_mentions_by_outlet(days):
-    """Each day's mentions per country set, per outlet, as the page reads them."""
-    day_summaries = [gdelt.load_day(day) for day in days]
-    return [
-        {
-            "date": day_summary["date"],
-            "country_set_mentions_by_outlet": {
-                slug: with_mentions_merged_into_focus(outlet_country_set_mentions(day_summary, slug))
-                for slug in OUTLETS
-            },
-        }
-        for day_summary in day_summaries
-    ]
+    """Each day's mentions per country set, per outlet, as the page reads them.
+
+    The NYT is left out of a day it has no complete count for (not fetched
+    yet, or more articles than Search could read), so the page knows it has
+    no data that day, rather than none of its articles naming a country.
+    """
+    loaded_days = []
+    for day in days:
+        day_summaries_by_source = {"gdelt": gdelt.load_day(day), "nyt": load_complete_nyt_day(day)}
+        country_set_mentions_by_outlet = {}
+        for slug, outlet in OUTLETS.items():
+            day_summary = day_summaries_by_source[outlet.source]
+            if day_summary is None:
+                continue
+            country_set_mentions_by_outlet[slug] = with_mentions_merged_into_focus(
+                outlet_country_set_mentions(day_summary, slug)
+            )
+        loaded_days.append(
+            {"date": day.isoformat(), "country_set_mentions_by_outlet": country_set_mentions_by_outlet}
+        )
+    return loaded_days
+
+
+def load_complete_nyt_day(day):
+    """The NYT's cached summary for a day, or None if it has none or it's incomplete."""
+    day_summary = nyt.load_day(day)
+    if day_summary is None or nyt.is_incomplete(day_summary):
+        return None
+    return day_summary
 
 
 def cached_past_months():
