@@ -26,15 +26,18 @@ class Outlet(NamedTuple):
 # disproportion this project is looking for.
 #
 # Mostly US, with the BBC and the Guardian kept as a non-US reference point. The
-# list is kept short on purpose: NBC, the Independent, the Daily Mail and the
-# Mirror are well crawled too, but each closely tracked an outlet already here,
-# so they lengthened the checkbox row without adding anything to explore.
+# list is kept short on purpose: the Independent, the Daily Mail and the Mirror
+# are well crawled too, but each closely tracked an outlet already here, so they
+# lengthened the checkbox row without adding anything to explore. NBC was left
+# out for the same reason at first, but is in as the last of the big US TV
+# networks.
 OUTLETS = {
     "nyt": Outlet("The New York Times", ["nytimes.com"], source="nyt"),
     "fox": Outlet("Fox News", ["foxnews.com"]),
     "nypost": Outlet("New York Post", ["nypost.com"]),
     "cbs": Outlet("CBS News", ["cbsnews.com"]),
     "abc": Outlet("ABC News", ["abcnews.com", "abcnews.go.com"]),
+    "nbc": Outlet("NBC News", ["nbcnews.com"]),
     "npr": Outlet("NPR", ["npr.org"]),
     "bbc": Outlet("BBC", ["bbc.co.uk", "bbc.com"]),
     "guardian": Outlet("The Guardian", ["theguardian.com"]),
