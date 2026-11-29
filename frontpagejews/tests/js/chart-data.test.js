@@ -152,6 +152,7 @@ describe("lineChartRows", () => {
       {
         date: "2026-09-22",
         gdeltHasDay: true,
+        sourcesWithoutData: [],
         focusMentionsPercentage: 0.75,
         focusBenchmarkPercentage: 0.1,
         comparisonMentionsPercentage: 0.25,
@@ -208,6 +209,33 @@ describe("lineChartRows", () => {
 
     assert.equal(outletsMissing.gdeltHasDay, true);
     assert.equal(gdeltMissing.gdeltHasDay, false);
+  });
+
+  test("counts any day the NYT has, however few countries it names", () => {
+    // 3 mentions would be too few to go by from a GDELT outlet.
+    const data = siteData({ "2026-09-22": { nyt: { ISR: 1, CHN: 2 } } });
+
+    assert.equal(lineChartRows(data, ["nyt"], "CHN", "population")[0].focusMentionsPercentage, 1 / 3);
+  });
+
+  test("says which selected sources have nothing for a day", () => {
+    // The NYT has no complete count for the 23rd; GDELT's outlets have too
+    // few mentions on the 22nd.
+    const data = siteData({
+      "2026-09-22": { nyt: { ISR: 1 }, bbc: { ISR: 2 } },
+      "2026-09-23": { bbc: { ISR: 10 } },
+    });
+
+    const [fewFromGdelt, noNytCount] = lineChartRows(data, ["nyt", "bbc"], "CHN", "population");
+
+    assert.deepEqual(fewFromGdelt.sourcesWithoutData, ["gdelt"]);
+    assert.deepEqual(noNytCount.sourcesWithoutData, ["nyt"]);
+  });
+
+  test("tells a GDELT outage by its outlets alone, whatever the NYT has", () => {
+    const data = siteData({ "2026-09-22": { nyt: { ISR: 5 }, bbc: {} } });
+
+    assert.equal(lineChartRows(data, ["bbc"], "CHN", "population")[0].gdeltHasDay, false);
   });
 
   test("measures reality by the chosen benchmark", () => {

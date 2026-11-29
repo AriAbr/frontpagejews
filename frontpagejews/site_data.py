@@ -139,6 +139,9 @@ def site_data():
         "default_comparison": DEFAULT_COMPARISON,
         "default_benchmark": DEFAULT_BENCHMARK,
         "outlets": {slug: outlet.name for slug, outlet in OUTLETS.items()},
+        # Which source each outlet's counts come from, since the page tells a
+        # day without data from each differently.
+        "outlet_sources": {slug: outlet.source for slug, outlet in OUTLETS.items()},
         "home_countries": sorted(HOME_COUNTRIES),
         "names": {
             code: country_name(code)

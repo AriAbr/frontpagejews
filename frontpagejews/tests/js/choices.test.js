@@ -10,7 +10,7 @@ describe("choicesFromUrl", () => {
 
   test("compares Israel with China by population over the last days, with every outlet, by default", () => {
     assert.deepEqual(choicesFromUrl("", data), {
-      selectedOutlets: ["fox", "bbc"],
+      selectedOutlets: ["nyt", "fox", "bbc"],
       comparisonCountries: ["CHN"],
       benchmark: "population",
       month: null,
@@ -51,7 +51,7 @@ describe("choicesFromUrl", () => {
   });
 
   test("uses every outlet when none valid is given", () => {
-    assert.deepEqual(choicesFromUrl("?outlet=not-an-outlet", data).selectedOutlets, ["fox", "bbc"]);
+    assert.deepEqual(choicesFromUrl("?outlet=not-an-outlet", data).selectedOutlets, ["nyt", "fox", "bbc"]);
   });
 });
 
