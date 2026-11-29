@@ -282,16 +282,19 @@ def call_api(url, params):
     """The JSON an NYT API returns, or None if it has nothing at that URL.
 
     Waits as long as the per-minute limit needs since the last call.
+
+    The key goes in each call's URL, so the errors raised and logged have it
+    taken out, and leave out the errors they replace: the deploy sends them to
+    Sentry. Nor is it kept in a variable, as Sentry records those too.
     """
-    params = {**params, "api-key": settings.NYT_API_KEY}
     for wait in [*RETRY_WAITS, None]:
         _pacer.wait()
         try:
-            response = requests.get(url, params=params, timeout=120)
+            response = requests.get(url, params={**params, "api-key": settings.NYT_API_KEY}, timeout=120)
         except (requests.ConnectionError, requests.Timeout) as error:
             if wait is None:
-                raise
-            logger.warning("%s failed (%s); trying again in %ss", url, error, wait)
+                raise type(error)(without_api_key(str(error))) from None
+            logger.warning("%s failed (%s); trying again in %ss", url, without_api_key(str(error)), wait)
             time.sleep(wait)
             continue
         # The archive answers 403 for a month it hasn't exported yet.
@@ -301,5 +304,10 @@ def call_api(url, params):
             logger.warning("%s returned %s; trying again in %ss", url, response.status_code, wait)
             time.sleep(wait)
             continue
-        response.raise_for_status()
+        if response.status_code >= 400:
+            raise requests.HTTPError(f"{response.status_code} from {url}", response=response)
         return response.json()
+
+
+def without_api_key(text):
+    return text.replace(settings.NYT_API_KEY, "<api-key>") if settings.NYT_API_KEY else text
