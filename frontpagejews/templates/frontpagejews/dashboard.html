@@ -310,7 +310,13 @@
           The US and UK are left out of every metric: the outlets are American and British, so their domestic coverage would skew the results.
         </p>
         <p>
-          Coverage data comes from the <a href="https://www.gdeltproject.org/" target="_blank" rel="noopener">GDELT Project</a>, which monitors news outlets worldwide. The outlets here were chosen based on how much data GDELT has for them. Its record has a few gaps, most notably a complete outage from June 15 to July 1, 2025. The line chart shows these gaps as breaks. The scatter plot uses whatever data is available for the period.
+          Data for The New York Times comes from the <a href="https://developer.nytimes.com/" target="_blank" rel="noopener">New York Times API</a>.
+        </p>
+        <p>
+          Data for all other outlets comes from the <a href="https://www.gdeltproject.org/" target="_blank" rel="noopener">GDELT Project</a>. Those outlets were chosen based on how much data GDELT has for them. Its record has a few gaps, most notably a complete outage from June 15 to July 1, 2025.
+        </p>
+        <p>
+          The line chart shows breaks for days without data. The other charts use whatever data is available for the period.
         </p>
         <h3>Definitions</h3>
         <dl>
@@ -354,6 +360,8 @@
         · <a href="https://github.com/AriAbr/frontpagejews"
     target="_blank"
     rel="noopener">Source on GitHub</a>
+        {# The NYT's API terms require this on any page showing its data. #}
+        · <a href="https://developer.nytimes.com/" target="_blank" rel="noopener">Data provided by The New York Times</a>
         {# The script fills in how long ago and shows it, once the data has loaded. #}
         <span id="last-fetched" hidden>· Data updated <time id="last-fetched-time"></time></span>
       </footer>
