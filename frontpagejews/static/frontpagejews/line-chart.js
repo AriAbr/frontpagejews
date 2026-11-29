@@ -269,20 +269,34 @@ function noDataBands(rows) {
 }
 
 // Why a run of days has no coverage to show, for its "No data" note. No dates:
-// the note sits on them.
+// the note sits on them. The selected outlets are the same every day, and so
+// are the sources missing, as a day has data if any source does.
 export function explainDayRangeWithoutData(rows, { firstDay, lastDay }) {
-  const gdeltMissing = rows.slice(firstDay, lastDay + 1).every(row => !row.gdeltHasDay);
-  if (gdeltMissing) {
-    return "GDELT, the database these article counts come from, had an outage and has no articles from any outlet for these days.";
+  const runRows = rows.slice(firstDay, lastDay + 1);
+  const reasons = [];
+  if (runRows[0].sourcesWithoutData.includes("gdelt")) {
+    const gdeltMissing = runRows.every(row => !row.gdeltHasDay);
+    reasons.push(gdeltMissing
+      ? "GDELT, the database we pull most outlets' data from, had an outage and has no articles for these days."
+      : `GDELT picked up fewer than ${MIN_MENTIONS_PER_DAY} country mentions a day on these days for the selected outlets, most likely a gap in its data collection. Too few for meaningful analysis.`);
   }
-  return `GDELT picked up fewer than ${MIN_MENTIONS_PER_DAY} country mentions a day on these days for the selected outlets, most likely a gap in its data collection. Too few for meaningful analysis.`;
+  if (runRows[0].sourcesWithoutData.includes("nyt")) {
+    reasons.push("We don't have a complete count from the New York Times for these days yet.");
+  }
+  return reasons.join(" ");
 }
 
 // Why a day has no coverage to show, for its popup, or "" for a day that has.
 function explainDayWithoutData(row) {
   if (row.focusMentionsPercentage !== null) return "";
-  if (!row.gdeltHasDay) {
-    return "No data: GDELT, the database these article counts come from, had an outage and has no articles from any outlet for this day.";
+  const reasons = [];
+  if (row.sourcesWithoutData.includes("gdelt")) {
+    reasons.push(row.gdeltHasDay
+      ? `GDELT picked up fewer than ${MIN_MENTIONS_PER_DAY} country mentions this day for the selected outlets, most likely a gap in its data collection.`
+      : "GDELT, the database we pull most outlets' data from, had an outage and has no articles for this day.");
   }
-  return `No data: GDELT picked up fewer than ${MIN_MENTIONS_PER_DAY} country mentions this day for the selected outlets, most likely a gap in its data collection.`;
+  if (row.sourcesWithoutData.includes("nyt")) {
+    reasons.push("We don't have a complete count from the New York Times for this day yet.");
+  }
+  return `No data: ${reasons.join(" ")}`;
 }

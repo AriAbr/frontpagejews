@@ -181,16 +181,15 @@ export function percentagesOfTotal(countsByCountry) {
 
 // Each country's percentage of coverage, with every outlet weighted equally:
 // each outlet's percentages of its own mentions over the given days, averaged
-// over the outlets. An outlet with fewer than minMentions there (GDELT's
-// outages, the NY Post's 2020-23 gap) is left out of the average rather than
-// counted as 0% for everyone. Returns the percentages and how many outlets
-// went into them.
-export function outletAveragedPercentages(days, selectedOutlets, minMentions) {
+// over the outlets. An outlet without data there is left out of the average
+// rather than counted as 0% for everyone (see hasData). Returns the
+// percentages and how many outlets went into them.
+export function outletAveragedPercentages(days, selectedOutlets, outletSources, minMentions) {
   const percentageTotals = {};
   let outletsAveraged = 0;
   for (const slug of selectedOutlets) {
     const outletMentions = mentionsByCountry(days, [slug]);
-    if (sum(Object.values(outletMentions)) < minMentions) continue;
+    if (!hasData(outletMentions, outletSources[slug], minMentions)) continue;
     const outletPercentages = percentagesOfTotal(outletMentions);
     for (const [code, percentage] of Object.entries(outletPercentages)) {
       percentageTotals[code] = (percentageTotals[code] ?? 0) + percentage;
@@ -203,6 +202,29 @@ export function outletAveragedPercentages(days, selectedOutlets, minMentions) {
     percentages[code] = percentageTotal / outletsAveraged;
   }
   return { percentages, outletsAveraged };
+}
+
+// Whether an outlet's mentions over some days are data to go by. GDELT doesn't
+// say when it's missing an outlet's articles, so a GDELT outlet with fewer
+// than minMentions is taken to be missing them: GDELT's outages, the NY Post's
+// 2020-23 gap. The NYT is left out of the days it has no complete count for
+// (see site_data.py), so the mentions it has are all there were, however few.
+function hasData(outletMentions, source, minMentions) {
+  const mentionCount = sum(Object.values(outletMentions));
+  if (source === "gdelt") return mentionCount >= minMentions;
+  return mentionCount > 0;
+}
+
+// The sources of the selected outlets that have nothing for a day: "gdelt"
+// if none of its outlets has data, "nyt" if the NYT has no complete count.
+function sourcesWithoutData(day, selectedOutlets, outletSources) {
+  const sourcesWithData = new Set();
+  for (const slug of selectedOutlets) {
+    const outletMentions = mentionsByCountry([day], [slug]);
+    if (hasData(outletMentions, outletSources[slug], MIN_MENTIONS_PER_DAY)) sourcesWithData.add(outletSources[slug]);
+  }
+  const selectedSources = new Set(selectedOutlets.map(slug => outletSources[slug]));
+  return [...selectedSources].filter(source => !sourcesWithData.has(source)).sort();
 }
 
 // Each benchmark's weight in the composite. Equal, on Kahneman's point that
@@ -234,8 +256,8 @@ export function withComposite(data, weights) {
   return { ...data, benchmark_figures: { ...data.benchmark_figures, composite } };
 }
 
-// Fewer mentions than this from the selected outlets in a day, and the day's
-// shares are left out as if it had none. A share out of a handful of mentions
+// Fewer mentions than this from a GDELT outlet in a day, and the outlet is
+// left out of the day's shares as if it had none. A share out of a handful of mentions
 // says nothing: in February 2019, GDELT has an article a day from ABC on some
 // days and none on the rest. Normal days have far more, even CBS's and NPR's
 // quiet ones (20 or more).
@@ -249,18 +271,22 @@ export function lineChartRows(data, selectedOutlets, comparisonCode, benchmark) 
     const { percentages: mentionsPercentages, outletsAveraged } = outletAveragedPercentages(
       [day],
       selectedOutlets,
+      data.outlet_sources,
       MIN_MENTIONS_PER_DAY,
     );
-    // A day with (almost) no mentions from any selected outlet has no shares
-    // at all, rather than 0% for everyone: GDELT has no data for it (June 15
-    // to July 1, 2025), or next to none from these outlets. Null, so the line
-    // breaks there rather than falling to 0.
+    // A day without data from any selected outlet has no shares at all,
+    // rather than 0% for everyone: GDELT has no data for it (June 15 to July
+    // 1, 2025), or next to none from these outlets, and the NYT has no
+    // complete count. Null, so the line breaks there rather than falling to 0.
     const hasMentions = outletsAveraged > 0;
     return {
       date: day.date,
-      // Whether GDELT has the day at all, from any outlet, which tells an
-      // outage on its side from a day the selected outlets were missing.
-      gdeltHasDay: Object.values(day.country_set_mentions_by_outlet).some(counts => Object.keys(counts).length > 0),
+      // Whether GDELT has the day at all, from any of its outlets, which tells
+      // an outage on its side from a day the selected outlets were missing.
+      gdeltHasDay: Object.entries(day.country_set_mentions_by_outlet).some(
+        ([slug, counts]) => data.outlet_sources[slug] === "gdelt" && Object.keys(counts).length > 0,
+      ),
+      sourcesWithoutData: sourcesWithoutData(day, selectedOutlets, data.outlet_sources),
       focusMentionsPercentage: hasMentions ? (mentionsPercentages[data.focus] ?? 0) : null,
       focusBenchmarkPercentage: benchmarkPercentages[data.focus] ?? null,
       comparisonMentionsPercentage: hasMentions ? (mentionsPercentages[comparisonCode] ?? 0) : null,
@@ -279,6 +305,7 @@ export function countryMeasures(data, selectedOutlets, benchmark) {
   const { percentages: mentionsPercentages } = outletAveragedPercentages(
     data.days,
     selectedOutlets,
+    data.outlet_sources,
     MIN_MENTIONS_PER_DAY,
   );
   const benchmarkPercentages = percentagesOfTotal(data.benchmark_figures[benchmark]);

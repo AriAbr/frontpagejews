@@ -84,6 +84,12 @@ def describe_site_data():
 
         assert "nyt" not in day["country_set_mentions_by_outlet"]
 
+    def test_names_each_outlets_source():
+        outlet_sources = site_data.site_data()["outlet_sources"]
+
+        assert outlet_sources["nyt"] == "nyt"
+        assert outlet_sources["bbc"] == "gdelt"
+
     def test_counts_gaza_and_the_west_bank_as_israel():
         """An article about two or all three counts once"""
         cache_day("2026-09-22", {"bbc.co.uk": {"ISR,XGZ": 1, "XGZ,XWB": 1, "USA,XWB": 1, "ISR": 1}})
