@@ -92,6 +92,10 @@ h1 { font-size: 1.4rem; margin: 0; }
 .methodology a { color: var(--fg); text-underline-offset: 3px; }
 /* A definition in two paragraphs keeps the gap after it the same as the others'. */
 .methodology dd p:last-child { margin-bottom: 0; }
+/* The NYT's logo, after the sentence naming it as a source, centered on its line.
+   No underline, which would show under the spaces around the image. */
+.nyt-attribution { text-decoration: none; }
+.nyt-attribution img { vertical-align: middle; margin-left: 6px; }
 /* The quote under the heading, set off by a rule on its left. */
 .epigraph { margin: 8px 0 20px; padding-left: 14px; border-left: 2px solid var(--border); }
 .epigraph blockquote { margin: 0; }

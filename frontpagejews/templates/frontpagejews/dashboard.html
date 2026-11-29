@@ -310,7 +310,17 @@
           The US and UK are left out of every metric: the outlets are American and British, so their domestic coverage would skew the results.
         </p>
         <p>
-          Data for The New York Times comes from the <a href="https://developer.nytimes.com/" target="_blank" rel="noopener">New York Times API</a>.
+          Data for The New York Times comes from its API.
+          {# The NYT's branding guide requires its logo, linked to developer.nytimes.com, on any page showing its data, at one of its sizes and unaltered. The black one, for the dark page; at the end of the sentence naming it as a source. #}
+          <a class="nyt-attribution"
+             href="https://developer.nytimes.com/"
+             target="_blank"
+             rel="noopener">
+            <img src="{% static 'frontpagejews/nyt-data-provided-by.png' %}"
+                 width="150"
+                 height="30"
+                 alt="Data provided by The New York Times" />
+          </a>
         </p>
         <p>
           Data for all other outlets comes from the <a href="https://www.gdeltproject.org/" target="_blank" rel="noopener">GDELT Project</a>. Those outlets were chosen based on how much data GDELT has for them. Its record has a few gaps, most notably a complete outage from June 15 to July 1, 2025.
@@ -360,8 +370,6 @@
         · <a href="https://github.com/AriAbr/frontpagejews"
     target="_blank"
     rel="noopener">Source on GitHub</a>
-        {# The NYT's API terms require this on any page showing its data. #}
-        · <a href="https://developer.nytimes.com/" target="_blank" rel="noopener">Data provided by The New York Times</a>
         {# The script fills in how long ago and shows it, once the data has loaded. #}
         <span id="last-fetched" hidden>· Data updated <time id="last-fetched-time"></time></span>
       </footer>
