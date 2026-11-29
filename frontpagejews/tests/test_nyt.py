@@ -212,6 +212,32 @@ def describe_call_api():
             nyt.call_api(nyt.SEARCH_URL, {})
         assert get.call_count == len(nyt.RETRY_WAITS) + 1
 
+    def test_keeps_the_key_out_of_the_error_for_a_failed_call(mocker, settings):
+        settings.NYT_API_KEY = "secret-key"
+        response = api_response(mocker, 429)
+        # As requests words it: with the URL the key went in.
+        response.raise_for_status.side_effect = requests.HTTPError(
+            f"429 Client Error: Too Many Requests for url: {nyt.SEARCH_URL}?api-key=secret-key"
+        )
+        mocker.patch.object(nyt.requests, "get", return_value=response)
+
+        with pytest.raises(requests.HTTPError) as raised:
+            nyt.call_api(nyt.SEARCH_URL, {})
+        assert "secret-key" not in str(raised.value)
+
+    def test_keeps_the_key_out_of_the_error_and_warnings_for_a_lost_connection(mocker, settings, caplog):
+        settings.NYT_API_KEY = "secret-key"
+        error = requests.ConnectionError(
+            f"Max retries exceeded with url: {nyt.SEARCH_URL}?api-key=secret-key"
+        )
+        mocker.patch.object(nyt.requests, "get", side_effect=error)
+
+        with pytest.raises(requests.ConnectionError) as raised:
+            nyt.call_api(nyt.SEARCH_URL, {})
+        assert "secret-key" not in str(raised.value)
+        assert raised.value.__suppress_context__
+        assert "secret-key" not in caplog.text
+
 
 def describe_fetch_days():
     """Tests for fetching and caching days"""
