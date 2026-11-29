@@ -1,6 +1,7 @@
 """The outlets, and their mentions of each set of countries.
 
-The counts come from the cached GDELT summaries (see `gdelt.py`). The browser
+The counts come from the cached GDELT summaries (see `gdelt.py`), and the NYT's
+from its own APIs (see `nyt.py`), in the same shape. The browser
 turns them into each country's percentage of coverage and compares that with
 the benchmarks (see `benchmarks.py`). Nothing here knows about the web page.
 """
@@ -11,13 +12,16 @@ from typing import NamedTuple
 
 class Outlet(NamedTuple):
     name: str
-    # The domains GDELT files the outlet's articles under.
+    # The domains the outlet's articles are filed under in its source's day files.
     domains: list[str]
+    # Where its counts come from: "gdelt", or "nyt" for the NYT's own APIs.
+    source: str = "gdelt"
 
 
-# slug -> Outlet. Limited to outlets GDELT actually crawls: paywalled sites (NYT, WSJ, WaPo) are
-# mostly absent from its data, so their lines would be near zero for the wrong
-# reason. Also limited to general-audience outlets: regional ones (Jerusalem
+# slug -> Outlet. Besides the NYT, limited to outlets GDELT actually crawls:
+# paywalled sites (WSJ, WaPo) are mostly absent from its data, so their lines
+# would be near zero for the wrong reason. GDELT barely crawls the NYT either,
+# so its counts come from the NYT's APIs instead. Also limited to general-audience outlets: regional ones (Jerusalem
 # Post, Al Jazeera) cover their own region heavily by design, which is not the
 # disproportion this project is looking for.
 #
@@ -26,6 +30,7 @@ class Outlet(NamedTuple):
 # Mirror are well crawled too, but each closely tracked an outlet already here,
 # so they lengthened the checkbox row without adding anything to explore.
 OUTLETS = {
+    "nyt": Outlet("The New York Times", ["nytimes.com"], source="nyt"),
     "fox": Outlet("Fox News", ["foxnews.com"]),
     "nypost": Outlet("New York Post", ["nypost.com"]),
     "cbs": Outlet("CBS News", ["cbsnews.com"]),
@@ -40,8 +45,10 @@ OUTLETS = {
 # a gap in the cache reaches further back rather than shrinking the window.
 DAYS_SHOWN = 30
 
-# Every domain the outlets publish under. The GDELT cache keeps only these.
-OUTLET_DOMAINS = {domain for outlet in OUTLETS.values() for domain in outlet.domains}
+# Every domain the GDELT outlets publish under. The GDELT cache keeps only these.
+GDELT_OUTLET_DOMAINS = {
+    domain for outlet in OUTLETS.values() if outlet.source == "gdelt" for domain in outlet.domains
+}
 
 # Where the outlets are based. These get heavy coverage as home, which is not
 # the disproportion this project is looking for.

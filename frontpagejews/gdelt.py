@@ -35,7 +35,7 @@ import requests
 from django.conf import settings
 
 from frontpagejews.countries import FIPS_TO_ISO3
-from frontpagejews.news_coverage import OUTLET_DOMAINS
+from frontpagejews.news_coverage import GDELT_OUTLET_DOMAINS
 
 BASE_URL = "https://data.gdeltproject.org/gdeltv2/"
 RAW_GDELT_FILES_PER_DAY = 24 * 4  # one every 15 minutes
@@ -144,10 +144,10 @@ def outlet_domain(domain, url):
     abcnews.go.com (its address until early 2026) come under go.com, which
     other Disney sites share. Those are matched by the URL's host instead.
     """
-    if domain in OUTLET_DOMAINS:
+    if domain in GDELT_OUTLET_DOMAINS:
         return domain
     host = urlparse(url).hostname
-    return host if host in OUTLET_DOMAINS else None
+    return host if host in GDELT_OUTLET_DOMAINS else None
 
 
 def country_set_key(countries):
