@@ -25,12 +25,11 @@ class Outlet(NamedTuple):
 # Post, Al Jazeera) cover their own region heavily by design, which is not the
 # disproportion this project is looking for.
 #
-# Mostly US, with the BBC and the Guardian kept as a non-US reference point. The
-# list is kept short on purpose: the Independent, the Daily Mail and the Mirror
-# are well crawled too, but each closely tracked an outlet already here, so they
-# lengthened the checkbox row without adding anything to explore. NBC was left
-# out for the same reason at first, but is in as the last of the big US TV
-# networks.
+# US outlets only, so the US is the one home country (see HOME_COUNTRIES). The
+# list is kept short on purpose: an outlet whose coverage closely tracks one
+# already here lengthens the checkbox row without adding anything to explore.
+# NBC was left out for that reason at first, but is in as the last of the big
+# US TV networks.
 OUTLETS = {
     "nyt": Outlet("The New York Times", ["nytimes.com"], source="nyt"),
     "fox": Outlet("Fox News", ["foxnews.com"]),
@@ -39,8 +38,6 @@ OUTLETS = {
     "abc": Outlet("ABC News", ["abcnews.com", "abcnews.go.com"]),
     "nbc": Outlet("NBC News", ["nbcnews.com"]),
     "npr": Outlet("NPR", ["npr.org"]),
-    "bbc": Outlet("BBC", ["bbc.co.uk", "bbc.com"]),
-    "guardian": Outlet("The Guardian", ["theguardian.com"]),
 }
 
 # How many of the most recent cached days the site shows, and so how far back
@@ -53,9 +50,9 @@ GDELT_OUTLET_DOMAINS = {
     domain for outlet in OUTLETS.values() if outlet.source == "gdelt" for domain in outlet.domains
 }
 
-# Where the outlets are based. These get heavy coverage as home, which is not
+# The country the outlets are based in. It gets heavy coverage as home, which is not
 # the disproportion this project is looking for.
-HOME_COUNTRIES = {"USA", "GBR"}
+HOME_COUNTRIES = {"USA"}
 
 
 def outlet_country_set_mentions(day_summary, slug):

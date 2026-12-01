@@ -12,8 +12,8 @@ const sum = numbers => numbers.reduce((total, n) => total + n, 0);
 export const countryName = (data, code) => data.names[code] ?? code;
 
 // data.json without the given countries' mentions, benchmark figures and
-// names. page.js leaves the outlets' home countries (the US and UK) out this
-// way, before anything else sees the data: most of their mentions are home
+// names. page.js leaves the outlets' home country (the US) out this
+// way, before anything else sees the data: most of its mentions are home
 // news, a different thing from foreign coverage.
 export function withoutCountries(data, codes) {
   // A copy of an object keyed by country, without those countries.
