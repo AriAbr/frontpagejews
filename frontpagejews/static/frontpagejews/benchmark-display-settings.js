@@ -9,7 +9,7 @@
 // The scatter's benchmark axis shows the benchmark's own figures (people,
 // dollars, deaths, or for the composite score, shares). Its maximum is where
 // the axis usually ends: just past the largest figure in the 12 months to
-// August 2026, with the US and UK left out. A past month with a larger figure
+// August 2026, with the US left out. A past month with a larger figure
 // runs further, at the same scale (see scatter.js). Its grid lines are axisStep
 // apart, about 1% of the benchmark's total, which makes the grid's cells near
 // square, since the chart is sized for a 45-degree line. Only the lines at

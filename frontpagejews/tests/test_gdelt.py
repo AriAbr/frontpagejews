@@ -62,53 +62,57 @@ def describe_summarize():
     def test_counts_articles_and_country_mentions_per_domain():
         raw_file = "\n".join(
             [
-                gkg_line("bbc.co.uk", "https://bbc.co.uk/1", TEL_AVIV),
-                gkg_line("bbc.co.uk", "https://bbc.co.uk/2", GEORGIA_STATE),
-                gkg_line("bbc.co.uk", "https://bbc.co.uk/3", ""),
+                gkg_line("foxnews.com", "https://foxnews.com/1", TEL_AVIV),
+                gkg_line("foxnews.com", "https://foxnews.com/2", GEORGIA_STATE),
+                gkg_line("foxnews.com", "https://foxnews.com/3", ""),
             ]
         )
 
         summary = gdelt.summarize([raw_file])
 
-        assert summary["domains"] == {"bbc.co.uk": {"articles": 3, "country_sets": {"ISR": 1, "USA": 1}}}
+        assert summary["domains"] == {
+            "foxnews.com": {"articles": 3, "country_sets": {"ISR": 1, "USA": 1}}
+        }
 
     def test_counts_an_article_once_however_many_places_it_mentions():
-        raw_file = gkg_line("bbc.co.uk", "https://bbc.co.uk/1", f"{TEL_AVIV};{TEL_AVIV}")
+        raw_file = gkg_line("foxnews.com", "https://foxnews.com/1", f"{TEL_AVIV};{TEL_AVIV}")
 
-        assert gdelt.summarize([raw_file])["domains"]["bbc.co.uk"]["country_sets"] == {"ISR": 1}
+        assert gdelt.summarize([raw_file])["domains"]["foxnews.com"]["country_sets"] == {"ISR": 1}
 
     def test_counts_an_article_under_the_set_of_countries_it_mentions():
         raw_file = "\n".join(
             [
-                gkg_line("bbc.co.uk", "https://bbc.co.uk/1", f"{GEORGIA_STATE};{TEL_AVIV}"),
-                gkg_line("bbc.co.uk", "https://bbc.co.uk/2", f"{TEL_AVIV};{GEORGIA_STATE}"),
+                gkg_line("foxnews.com", "https://foxnews.com/1", f"{GEORGIA_STATE};{TEL_AVIV}"),
+                gkg_line("foxnews.com", "https://foxnews.com/2", f"{TEL_AVIV};{GEORGIA_STATE}"),
             ]
         )
 
-        assert gdelt.summarize([raw_file])["domains"]["bbc.co.uk"]["country_sets"] == {"ISR,USA": 2}
+        assert gdelt.summarize([raw_file])["domains"]["foxnews.com"]["country_sets"] == {"ISR,USA": 2}
 
     def test_counts_an_article_about_israel_gaza_and_the_west_bank_once():
-        raw_file = gkg_line("bbc.co.uk", "https://bbc.co.uk/1", f"{TEL_AVIV};{GAZA};{WEST_BANK}")
+        raw_file = gkg_line("foxnews.com", "https://foxnews.com/1", f"{TEL_AVIV};{GAZA};{WEST_BANK}")
 
-        assert gdelt.summarize([raw_file])["domains"]["bbc.co.uk"]["country_sets"] == {"ISR,XGZ,XWB": 1}
+        assert gdelt.summarize([raw_file])["domains"]["foxnews.com"]["country_sets"] == {
+            "ISR,XGZ,XWB": 1
+        }
 
     def test_counts_a_recrawled_url_once():
         """GDELT can see the same page in two 15-minute files"""
-        line = gkg_line("bbc.co.uk", "https://bbc.co.uk/1", TEL_AVIV)
+        line = gkg_line("foxnews.com", "https://foxnews.com/1", TEL_AVIV)
 
         summary = gdelt.summarize([line, line])
 
-        assert summary["domains"]["bbc.co.uk"] == {"articles": 1, "country_sets": {"ISR": 1}}
+        assert summary["domains"]["foxnews.com"] == {"articles": 1, "country_sets": {"ISR": 1}}
 
     def test_keeps_only_the_outlets_domains():
         raw_file = "\n".join(
             [
-                gkg_line("bbc.co.uk", "https://bbc.co.uk/1", TEL_AVIV),
+                gkg_line("foxnews.com", "https://foxnews.com/1", TEL_AVIV),
                 gkg_line("example.com", "https://example.com/1", TEL_AVIV),
             ]
         )
 
-        assert list(gdelt.summarize([raw_file])["domains"]) == ["bbc.co.uk"]
+        assert list(gdelt.summarize([raw_file])["domains"]) == ["foxnews.com"]
 
     def test_matches_abcs_old_address_by_its_url():
         """GDELT files abcnews.go.com under go.com, which other Disney sites share"""
@@ -124,7 +128,7 @@ def describe_summarize():
         }
 
     def test_skips_non_web_sources():
-        raw_file = gkg_line("bbc.co.uk", "https://bbc.co.uk/1", TEL_AVIV, collection="2")
+        raw_file = gkg_line("foxnews.com", "https://foxnews.com/1", TEL_AVIV, collection="2")
 
         assert gdelt.summarize([raw_file])["domains"] == {}
 
@@ -198,7 +202,7 @@ def describe_fetch_day():
 
     def test_caches_the_summary_and_reuses_it(mocker, settings):
         fetch = mocker.patch.object(
-            gdelt, "fetch_gkg", return_value=gkg_line("bbc.co.uk", "https://bbc.co.uk/1", TEL_AVIV)
+            gdelt, "fetch_gkg", return_value=gkg_line("foxnews.com", "https://foxnews.com/1", TEL_AVIV)
         )
         day = date(2026, 9, 22)
 

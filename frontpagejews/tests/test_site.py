@@ -8,7 +8,7 @@ from frontpagejews import benchmarks, gdelt, nyt, site_data, views
 
 
 def cache_day(day, country_sets_by_domain, fetched_at=None):
-    """Cache one day's GDELT summary, e.g. {"bbc.co.uk": {"ISR": 3, "ISR,USA": 1}},
+    """Cache one day's GDELT summary, e.g. {"abcnews.go.com": {"ISR": 3, "ISR,USA": 1}},
     fetched at `fetched_at`, e.g. "2026-09-23T01:35:00+00:00"."""
     domains = {
         domain: {"articles": sum(country_set_counts.values()), "country_sets": country_set_counts}
@@ -48,21 +48,25 @@ def describe_site_data():
     """Tests for the data.json the page works from"""
 
     def test_gives_each_outlets_country_set_mentions_per_day():
-        """The BBC's two domains count as one outlet"""
+        """ABC's two domains count as one outlet"""
         cache_day(
             "2026-09-22",
-            {"bbc.co.uk": {"ISR": 1}, "bbc.com": {"ISR": 2, "CHN,ISR": 1}, "foxnews.com": {"CHN": 1}},
+            {
+                "abcnews.go.com": {"ISR": 1},
+                "abcnews.com": {"ISR": 2, "CHN,ISR": 1},
+                "foxnews.com": {"CHN": 1},
+            },
         )
 
         day = site_data.site_data()["days"][0]
 
         assert day["date"] == "2026-09-22"
-        assert day["country_set_mentions_by_outlet"]["bbc"] == {"ISR": 3, "CHN,ISR": 1}
+        assert day["country_set_mentions_by_outlet"]["abc"] == {"ISR": 3, "CHN,ISR": 1}
         assert day["country_set_mentions_by_outlet"]["fox"] == {"CHN": 1}
         assert day["country_set_mentions_by_outlet"]["npr"] == {}
 
     def test_gives_the_nyts_mentions_from_its_own_day_files():
-        cache_day("2026-09-22", {"bbc.co.uk": {"ISR": 1}})
+        cache_day("2026-09-22", {"abcnews.go.com": {"ISR": 1}})
         cache_nyt_day("2026-09-22", {"ISR": 2, "CHN,ISR": 1})
 
         day = site_data.site_data()["days"][0]
@@ -70,14 +74,14 @@ def describe_site_data():
         assert day["country_set_mentions_by_outlet"]["nyt"] == {"ISR": 2, "CHN,ISR": 1}
 
     def test_leaves_out_the_nyt_on_a_day_it_has_not_fetched():
-        cache_day("2026-09-22", {"bbc.co.uk": {"ISR": 1}})
+        cache_day("2026-09-22", {"abcnews.go.com": {"ISR": 1}})
 
         day = site_data.site_data()["days"][0]
 
         assert "nyt" not in day["country_set_mentions_by_outlet"]
 
     def test_leaves_out_the_nyt_on_a_day_it_could_not_read_all_of():
-        cache_day("2026-09-22", {"bbc.co.uk": {"ISR": 1}})
+        cache_day("2026-09-22", {"abcnews.go.com": {"ISR": 1}})
         cache_nyt_day("2026-09-22", {"ISR": 2}, complete=False)
 
         day = site_data.site_data()["days"][0]
@@ -88,15 +92,15 @@ def describe_site_data():
         outlet_sources = site_data.site_data()["outlet_sources"]
 
         assert outlet_sources["nyt"] == "nyt"
-        assert outlet_sources["bbc"] == "gdelt"
+        assert outlet_sources["abc"] == "gdelt"
 
     def test_counts_gaza_and_the_west_bank_as_israel():
         """An article about two or all three counts once"""
-        cache_day("2026-09-22", {"bbc.co.uk": {"ISR,XGZ": 1, "XGZ,XWB": 1, "USA,XWB": 1, "ISR": 1}})
+        cache_day("2026-09-22", {"abcnews.go.com": {"ISR,XGZ": 1, "XGZ,XWB": 1, "USA,XWB": 1, "ISR": 1}})
 
         day = site_data.site_data()["days"][0]
 
-        assert day["country_set_mentions_by_outlet"]["bbc"] == {"ISR": 3, "ISR,USA": 1}
+        assert day["country_set_mentions_by_outlet"]["abc"] == {"ISR": 3, "ISR,USA": 1}
 
     def test_adds_palestines_figures_to_israels():
         """The World Bank's Palestine covers Gaza and the West Bank"""
@@ -106,13 +110,13 @@ def describe_site_data():
 
     def test_includes_only_the_most_recent_days(mocker):
         mocker.patch.object(site_data, "DAYS_SHOWN", 1)
-        cache_day("2026-09-21", {"bbc.co.uk": {"ISR": 1}})
-        cache_day("2026-09-22", {"bbc.co.uk": {"ISR": 1}})
+        cache_day("2026-09-21", {"abcnews.go.com": {"ISR": 1}})
+        cache_day("2026-09-22", {"abcnews.go.com": {"ISR": 1}})
 
         assert [day["date"] for day in site_data.site_data()["days"]] == ["2026-09-22"]
 
     def test_names_every_country_mentioned_or_with_a_benchmark_figure():
-        cache_day("2026-09-22", {"bbc.co.uk": {"ISR,UKR": 1}})
+        cache_day("2026-09-22", {"abcnews.go.com": {"ISR,UKR": 1}})
         cache_figures("population", CHN=90)
 
         assert site_data.site_data()["names"] == {"CHN": "China", "ISR": "Israel", "UKR": "Ukraine"}
@@ -120,14 +124,14 @@ def describe_site_data():
     def test_gives_when_a_day_was_last_fetched():
         """The latest fetch of any day, not the latest day's fetch: an older day
         is fetched again with --refresh"""
-        cache_day("2026-09-22", {"bbc.co.uk": {"ISR": 1}}, fetched_at="2026-10-01T09:00:00+00:00")
-        cache_day("2026-09-23", {"bbc.co.uk": {"ISR": 1}}, fetched_at="2026-09-24T01:35:00+00:00")
+        cache_day("2026-09-22", {"abcnews.go.com": {"ISR": 1}}, fetched_at="2026-10-01T09:00:00+00:00")
+        cache_day("2026-09-23", {"abcnews.go.com": {"ISR": 1}}, fetched_at="2026-09-24T01:35:00+00:00")
 
         assert site_data.site_data()["last_fetched"] == "2026-10-01T09:00:00+00:00"
 
     def test_gives_no_fetch_time_for_days_that_do_not_record_one():
         """Days fetched before fetch times were recorded"""
-        cache_day("2026-09-22", {"bbc.co.uk": {"ISR": 1}})
+        cache_day("2026-09-22", {"abcnews.go.com": {"ISR": 1}})
 
         assert site_data.site_data()["last_fetched"] is None
 
@@ -138,9 +142,9 @@ def describe_site_data():
         """This month isn't over; the last days shown cover it"""
         mocker.patch.object(site_data, "datetime", wraps=datetime)
         site_data.datetime.now.return_value = datetime(2026, 10, 20, tzinfo=UTC)
-        cache_day("2024-03-31", {"bbc.co.uk": {"ISR": 1}})
-        cache_day("2026-09-30", {"bbc.co.uk": {"ISR": 1}})
-        cache_day("2026-10-01", {"bbc.co.uk": {"ISR": 1}})
+        cache_day("2024-03-31", {"abcnews.go.com": {"ISR": 1}})
+        cache_day("2026-09-30", {"abcnews.go.com": {"ISR": 1}})
+        cache_day("2026-10-01", {"abcnews.go.com": {"ISR": 1}})
 
         assert site_data.site_data()["months"] == ["2024-03", "2026-09"]
 
@@ -159,10 +163,10 @@ def describe_month_data():
     """Tests for the data of a month the visitor picks"""
 
     def test_gives_each_day_of_the_month_and_no_others():
-        cache_day("2024-02-29", {"bbc.co.uk": {"ISR": 1}})
-        cache_day("2024-03-01", {"bbc.co.uk": {"ISR": 2}})
-        cache_day("2024-03-31", {"bbc.co.uk": {"ISR": 3}})
-        cache_day("2024-04-01", {"bbc.co.uk": {"ISR": 4}})
+        cache_day("2024-02-29", {"abcnews.go.com": {"ISR": 1}})
+        cache_day("2024-03-01", {"abcnews.go.com": {"ISR": 2}})
+        cache_day("2024-03-31", {"abcnews.go.com": {"ISR": 3}})
+        cache_day("2024-04-01", {"abcnews.go.com": {"ISR": 4}})
         cache_history("population", {"2024": {}})
         cache_history("gdp", {"2024": {}})
         cache_history("conflict_deaths", {"countries": [], "months": {"2024-03": {}}})
@@ -170,7 +174,7 @@ def describe_month_data():
         days = site_data.month_site_data("2024-03")["days"]
 
         assert [day["date"] for day in days] == ["2024-03-01", "2024-03-31"]
-        assert days[0]["country_set_mentions_by_outlet"]["bbc"] == {"ISR": 2}
+        assert days[0]["country_set_mentions_by_outlet"]["abc"] == {"ISR": 2}
 
     def test_sums_the_conflict_deaths_over_the_12_months_up_to_the_month():
         """March 2023 is 13 months back from March 2024, so it's left out"""
@@ -235,14 +239,14 @@ def describe_dashboard():
         assert b"googletagmanager" not in client.get("/").content
 
     def test_serves_the_data(client):
-        cache_day("2026-09-22", {"bbc.co.uk": {"ISR": 1}})
+        cache_day("2026-09-22", {"abcnews.go.com": {"ISR": 1}})
 
         response = client.get("/data.json")
 
-        assert response.json()["days"][0]["country_set_mentions_by_outlet"]["bbc"] == {"ISR": 1}
+        assert response.json()["days"][0]["country_set_mentions_by_outlet"]["abc"] == {"ISR": 1}
 
     def test_serves_a_months_data(client):
-        cache_day("2024-03-05", {"bbc.co.uk": {"ISR": 1}})
+        cache_day("2024-03-05", {"abcnews.go.com": {"ISR": 1}})
         cache_history("population", {"2024": {}})
         cache_history("gdp", {"2024": {}})
         cache_history("conflict_deaths", {"countries": [], "months": {"2024-03": {}}})
@@ -256,7 +260,7 @@ def describe_build_site():
     """Tests for writing the site out as static files"""
 
     def test_writes_the_page_the_data_and_the_scripts(tmp_path):
-        cache_day("2026-09-22", {"bbc.co.uk": {"ISR": 1}})
+        cache_day("2026-09-22", {"abcnews.go.com": {"ISR": 1}})
         cache_history("population", {"2026": {}})
         cache_history("gdp", {"2026": {}})
         cache_history("conflict_deaths", {"countries": [], "months": {"2026-09": {}}})
@@ -273,7 +277,7 @@ def describe_build_site():
         assert not (out / "static" / "admin").exists()
 
     def test_writes_the_files_crawlers_look_for_at_the_root(tmp_path):
-        cache_day("2026-09-22", {"bbc.co.uk": {"ISR": 1}})
+        cache_day("2026-09-22", {"abcnews.go.com": {"ISR": 1}})
         cache_history("population", {"2026": {}})
         cache_history("gdp", {"2026": {}})
         cache_history("conflict_deaths", {"countries": [], "months": {"2026-09": {}}})
