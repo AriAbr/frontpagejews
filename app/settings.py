@@ -25,6 +25,9 @@ GDELT_CACHE_DIR = DATA_DIR / "gdelt"
 BENCHMARK_CACHE_DIR = DATA_DIR / "benchmarks"
 # Daily summaries of the NYT's articles; see frontpagejews/nyt.py.
 NYT_CACHE_DIR = DATA_DIR / "nyt"
+# A day read in full from Search, while it's being read; see
+# frontpagejews/nyt_full_search.py. Not on the data branch.
+NYT_FULL_SEARCH_DIR = BASE_DIR / "var" / "nyt-full-search"
 NYT_API_KEY = os.getenv("NYT_API_KEY", "")
 # A GeoNames account, with its free web services turned on, for the places NYT
 # tags don't give a country for; see frontpagejews/gazetteer.py.

@@ -2,6 +2,7 @@ import io
 from datetime import date
 
 import pytest
+import requests
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
@@ -48,3 +49,28 @@ def describe_fetch_nyt_command():
 
         assert fetch_days.call_args.args[0] == [date(2026, 10, 1)]
         assert "waiting for the archive: 2026-10-01" in out.getvalue()
+
+    def test_reads_one_day_in_full(mocker, settings):
+        settings.NYT_API_KEY = "key"
+        settings.GEONAMES_USERNAME = "user"
+        summary = {"domains": {nyt.DOMAIN: {"articles": 3364, "country_sets": {"USA": 3217}}}}
+        full_search_day = mocker.patch(
+            "frontpagejews.management.commands.fetch_nyt.full_search_day", return_value=summary
+        )
+
+        out = io.StringIO()
+        call_command("fetch_nyt", "--full", "2023-03-22", stdout=out)
+
+        assert full_search_day.call_args.args[0] == date(2023, 3, 22)
+        assert "2023-03-22: 3364 articles, 3217 naming a country" in out.getvalue()
+
+    def test_stops_a_full_search_at_the_daily_limit_with_its_progress_kept(mocker, settings):
+        settings.NYT_API_KEY = "key"
+        settings.GEONAMES_USERNAME = "user"
+        mocker.patch(
+            "frontpagejews.management.commands.fetch_nyt.full_search_day",
+            side_effect=requests.HTTPError(response=mocker.Mock(status_code=429)),
+        )
+
+        with pytest.raises(CommandError, match="daily limit"):
+            call_command("fetch_nyt", "--full", "2023-03-22", stdout=io.StringIO())
