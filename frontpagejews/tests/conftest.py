@@ -10,6 +10,7 @@ def _empty_caches(settings, tmp_path):
     settings.GDELT_CACHE_DIR = tmp_path / "gdelt"
     settings.BENCHMARK_CACHE_DIR = tmp_path / "benchmarks"
     settings.NYT_CACHE_DIR = tmp_path / "nyt"
+    settings.NYT_FULL_SEARCH_DIR = tmp_path / "nyt-full-search"
     settings.GDELT_CACHE_DIR.mkdir()
     settings.BENCHMARK_CACHE_DIR.mkdir()
 
