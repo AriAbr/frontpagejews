@@ -6,28 +6,32 @@ import { choicesFromUrl, choicesQuery, comparisonChoices, countryMatches, neighb
 import { siteData } from "./site-data.js";
 
 describe("choicesFromUrl", () => {
-  const data = siteData({}, {}, ["2024-03"]);
+  const data = siteData({}, {}, ["2024"]);
 
-  test("compares Israel with China by population over the last days, with every outlet, by default", () => {
+  test("compares Israel with China by population over the last 12 months, with every outlet, by default", () => {
     assert.deepEqual(choicesFromUrl("", data), {
       selectedOutlets: ["nyt", "fox", "bbc"],
       comparisonCountries: ["CHN"],
       benchmark: "population",
-      month: null,
+      year: null,
     });
   });
 
-  test("takes the outlets, country, benchmark and month given", () => {
-    assert.deepEqual(choicesFromUrl("?vs=USA&outlet=bbc&by=gdp&month=2024-03", data), {
+  test("takes the outlets, country, benchmark and year given", () => {
+    assert.deepEqual(choicesFromUrl("?vs=USA&outlet=bbc&by=gdp&year=2024", data), {
       selectedOutlets: ["bbc"],
       comparisonCountries: ["USA"],
       benchmark: "gdp",
-      month: "2024-03",
+      year: "2024",
     });
   });
 
-  test("shows the last days when the month given has no data", () => {
-    assert.equal(choicesFromUrl("?month=1999-01", data).month, null);
+  test("shows the last 12 months when the year given has no data", () => {
+    assert.equal(choicesFromUrl("?year=1999", data).year, null);
+  });
+
+  test("shows a month's year, from a link from when the page showed months", () => {
+    assert.equal(choicesFromUrl("?month=2024-03", data).year, "2024");
   });
 
   test("takes a group of countries to combine", () => {
@@ -56,16 +60,16 @@ describe("choicesFromUrl", () => {
 });
 
 describe("choicesQuery", () => {
-  const data = siteData({}, {}, ["2024-03"]);
+  const data = siteData({}, {}, ["2024"]);
 
   test("gives the choices back to choicesFromUrl unchanged", () => {
-    const choices = { selectedOutlets: ["bbc"], comparisonCountries: ["USA"], benchmark: "gdp", month: "2024-03" };
+    const choices = { selectedOutlets: ["bbc"], comparisonCountries: ["USA"], benchmark: "gdp", year: "2024" };
 
     assert.deepEqual(choicesFromUrl(choicesQuery(choices), data), choices);
   });
 
-  test("leaves the month out when there is none", () => {
-    const query = choicesQuery({ selectedOutlets: ["bbc"], comparisonCountries: ["USA"], benchmark: "gdp", month: null });
+  test("leaves the year out when there is none", () => {
+    const query = choicesQuery({ selectedOutlets: ["bbc"], comparisonCountries: ["USA"], benchmark: "gdp", year: null });
 
     assert.equal(query, "?vs=USA&by=gdp&outlet=bbc");
   });
@@ -104,26 +108,26 @@ describe("countryMatches", () => {
 });
 
 describe("neighboringPeriods", () => {
-  // No data for April.
-  const months = ["2024-01", "2024-02", "2024-03", "2024-05"];
+  // No data for 2023.
+  const years = ["2020", "2021", "2022", "2024"];
 
-  test("are the months either side", () => {
-    assert.deepEqual(neighboringPeriods(months, "2024-02"), { earlier: "2024-01", later: "2024-03" });
+  test("are the years either side", () => {
+    assert.deepEqual(neighboringPeriods(years, "2021"), { earlier: "2020", later: "2022" });
   });
 
-  test("skip months without data", () => {
-    assert.equal(neighboringPeriods(months, "2024-03").later, "2024-05");
+  test("skip years without data", () => {
+    assert.equal(neighboringPeriods(years, "2022").later, "2024");
   });
 
-  test("go from the newest month to the last days, null", () => {
-    assert.equal(neighboringPeriods(months, "2024-05").later, null);
+  test("go from the newest year to the last 12 months, null", () => {
+    assert.equal(neighboringPeriods(years, "2024").later, null);
   });
 
-  test("go from the last days back to the newest month, and no later", () => {
-    assert.deepEqual(neighboringPeriods(months, null), { earlier: "2024-05", later: undefined });
+  test("go from the last 12 months back to the newest year, and no later", () => {
+    assert.deepEqual(neighboringPeriods(years, null), { earlier: "2024", later: undefined });
   });
 
-  test("have none earlier than the oldest month", () => {
-    assert.equal(neighboringPeriods(months, "2024-01").earlier, undefined);
+  test("have none earlier than the oldest year", () => {
+    assert.equal(neighboringPeriods(years, "2020").earlier, undefined);
   });
 });

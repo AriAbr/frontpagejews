@@ -2,9 +2,9 @@
 
 export // A data.json with the given days of per-outlet mentions per country
 // set, e.g. { "2026-09-22": { bbc: { ISR: 3, "ISR,USA": 1 } } }, and benchmark
-// figures, e.g. { population: { ISR: 10 } }, and the months there's data for,
-// e.g. ["2024-03"].
-function siteData(countrySetMentionsByDay, benchmarkFigures = {}, months = []) {
+// figures, e.g. { population: { ISR: 10 } }, and the years there's data for,
+// e.g. ["2024"].
+function siteData(countrySetMentionsByDay, benchmarkFigures = {}, years = []) {
   return {
     focus: "ISR",
     default_comparison: "CHN",
@@ -18,6 +18,6 @@ function siteData(countrySetMentionsByDay, benchmarkFigures = {}, months = []) {
       date,
       country_set_mentions_by_outlet: countrySetMentionsByOutlet,
     })),
-    months,
+    years,
   };
 }

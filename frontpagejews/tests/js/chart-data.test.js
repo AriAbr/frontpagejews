@@ -8,12 +8,22 @@ import {
   countryMeasures,
   coverageGapsBySide,
   lineChartRows,
+  lineChartSpans,
   mentionsByCountry,
   withComposite,
   withCountriesCombined,
   withoutCountries,
 } from "../../static/frontpagejews/chart-data.js";
 import { siteData } from "./site-data.js";
+
+// Dates from January 1, 2026, one a day: "2026-01-01", "2026-01-02", ...
+function consecutiveDays(count) {
+  const dates = [];
+  for (let day = 0; day < count; day++) {
+    dates.push(new Date(Date.UTC(2026, 0, 1 + day)).toISOString().slice(0, 10));
+  }
+  return dates;
+}
 
 describe("withoutCountries", () => {
   test("drops the countries' mentions, benchmark figures and names", () => {
@@ -144,13 +154,14 @@ describe("mentionsByCountry", () => {
 });
 
 describe("lineChartRows", () => {
-  test("gives each day's coverage and population shares", () => {
+  test("gives each week's coverage and population shares", () => {
     // Israel has 30 of the 40 mentions and 10 of the 100 people.
     const data = siteData({ "2026-09-22": { bbc: { ISR: 30, CHN: 10 } } }, { population: { ISR: 10, CHN: 90 } });
 
     assert.deepEqual(lineChartRows(data, ["bbc"], "CHN", "population"), [
       {
         date: "2026-09-22",
+        lastDate: "2026-09-22",
         gdeltHasDay: true,
         sourcesWithoutData: [],
         focusMentionsPercentage: 0.75,
@@ -176,7 +187,7 @@ describe("lineChartRows", () => {
     assert.equal(lineChartRows(data, ["fox", "bbc"], "CHN", "population")[0].focusMentionsPercentage, 0.5);
   });
 
-  test("leaves an outlet with too few mentions out of a day's average", () => {
+  test("leaves an outlet with too few mentions out of a week's average", () => {
     // Israel has 100% of Fox's mentions; the BBC's 2 would pull it down to 50%
     // if they counted.
     const data = siteData({ "2026-09-22": { fox: { ISR: 10 }, bbc: { CHN: 2 } } });
@@ -184,28 +195,30 @@ describe("lineChartRows", () => {
     assert.equal(lineChartRows(data, ["fox", "bbc"], "CHN", "population")[0].focusMentionsPercentage, 1);
   });
 
-  test("gives no coverage shares for a day without mentions, rather than 0", () => {
-    // GDELT has no data for the 23rd, so the line breaks there.
-    const data = siteData({ "2026-09-22": { bbc: { ISR: 10 } }, "2026-09-23": { bbc: {} } });
+  test("gives no coverage shares for a week without mentions, rather than 0", () => {
+    // GDELT has no data for the week, so the line breaks there.
+    const data = siteData({ "2026-09-22": { bbc: {} }, "2026-09-23": { bbc: {} } });
 
-    const [, dayWithoutData] = lineChartRows(data, ["bbc"], "CHN", "population");
+    const [weekWithoutData] = lineChartRows(data, ["bbc"], "CHN", "population");
 
-    assert.equal(dayWithoutData.focusMentionsPercentage, null);
-    assert.equal(dayWithoutData.comparisonMentionsPercentage, null);
+    assert.equal(weekWithoutData.focusMentionsPercentage, null);
+    assert.equal(weekWithoutData.comparisonMentionsPercentage, null);
   });
 
-  test("gives no coverage shares for a day with too few mentions to share out", () => {
+  test("gives no coverage shares for a week with too few mentions to share out", () => {
     // 9 mentions, one under the minimum: China's 0% of them would mean nothing.
     const data = siteData({ "2026-09-22": { bbc: { ISR: 9 } } });
 
     assert.equal(lineChartRows(data, ["bbc"], "CHN", "population")[0].comparisonMentionsPercentage, null);
   });
 
-  test("tells a day GDELT has nothing for from one the selected outlets missed", () => {
-    // On the 22nd only Fox has articles; on the 23rd, no outlet does.
-    const data = siteData({ "2026-09-22": { fox: { ISR: 1 }, bbc: {} }, "2026-09-23": { fox: {}, bbc: {} } });
+  test("tells a week GDELT has nothing for from one the selected outlets missed", () => {
+    // In the first week only Fox has articles; in the second, no outlet does.
+    const outletsMissingData = siteData({ "2026-09-22": { fox: { ISR: 1 }, bbc: {} } });
+    const gdeltMissingData = siteData({ "2026-09-22": { fox: {}, bbc: {} } });
 
-    const [outletsMissing, gdeltMissing] = lineChartRows(data, ["bbc"], "CHN", "population");
+    const [outletsMissing] = lineChartRows(outletsMissingData, ["bbc"], "CHN", "population");
+    const [gdeltMissing] = lineChartRows(gdeltMissingData, ["bbc"], "CHN", "population");
 
     assert.equal(outletsMissing.gdeltHasDay, true);
     assert.equal(gdeltMissing.gdeltHasDay, false);
@@ -218,15 +231,14 @@ describe("lineChartRows", () => {
     assert.equal(lineChartRows(data, ["nyt"], "CHN", "population")[0].focusMentionsPercentage, 1 / 3);
   });
 
-  test("says which selected sources have nothing for a day", () => {
-    // The NYT has no complete count for the 23rd; GDELT's outlets have too
-    // few mentions on the 22nd.
-    const data = siteData({
-      "2026-09-22": { nyt: { ISR: 1 }, bbc: { ISR: 2 } },
-      "2026-09-23": { bbc: { ISR: 10 } },
-    });
+  test("says which selected sources have nothing for a week", () => {
+    // GDELT's outlets have too few mentions in one week; the NYT has no
+    // complete count for the other.
+    const fewFromGdeltData = siteData({ "2026-09-22": { nyt: { ISR: 1 }, bbc: { ISR: 2 } } });
+    const noNytCountData = siteData({ "2026-09-22": { bbc: { ISR: 10 } } });
 
-    const [fewFromGdelt, noNytCount] = lineChartRows(data, ["nyt", "bbc"], "CHN", "population");
+    const [fewFromGdelt] = lineChartRows(fewFromGdeltData, ["nyt", "bbc"], "CHN", "population");
+    const [noNytCount] = lineChartRows(noNytCountData, ["nyt", "bbc"], "CHN", "population");
 
     assert.deepEqual(fewFromGdelt.sourcesWithoutData, ["gdelt"]);
     assert.deepEqual(noNytCount.sourcesWithoutData, ["nyt"]);
@@ -238,6 +250,34 @@ describe("lineChartRows", () => {
     assert.equal(lineChartRows(data, ["bbc"], "CHN", "population")[0].gdeltHasDay, false);
   });
 
+  test("gives a point a week, dated by its first and last day", () => {
+    // Two weeks: January 1 to 14.
+    const mentionsByDate = {};
+    for (const date of consecutiveDays(14)) mentionsByDate[date] = { bbc: { ISR: 10 } };
+    const data = siteData(mentionsByDate);
+
+    const rows = lineChartRows(data, ["bbc"], "CHN", "population");
+
+    assert.deepEqual(rows.map(row => [row.date, row.lastDate]), [
+      ["2026-01-01", "2026-01-07"],
+      ["2026-01-08", "2026-01-14"],
+    ]);
+  });
+
+  test("leaves a week's days with too few mentions out of its point", () => {
+    // Israel has all of the BBC's 10 mentions on each of six days. The BBC's 2
+    // mentions of China on the seventh are too few to count: if they did,
+    // Israel would have less than 100% of the week's.
+    const mentionsByDate = {};
+    for (const date of consecutiveDays(6)) mentionsByDate[date] = { bbc: { ISR: 10 } };
+    mentionsByDate["2026-01-07"] = { bbc: { CHN: 2 } };
+    const data = siteData(mentionsByDate);
+
+    const [week] = lineChartRows(data, ["bbc"], "CHN", "population");
+
+    assert.equal(week.focusMentionsPercentage, 1);
+  });
+
   test("measures reality by the chosen benchmark", () => {
     // Israel has 10 of the 100 people but 1 of the 4 dollars.
     const data = siteData(
@@ -246,6 +286,20 @@ describe("lineChartRows", () => {
     );
 
     assert.equal(lineChartRows(data, ["bbc"], "CHN", "gdp")[0].focusBenchmarkPercentage, 0.25);
+  });
+});
+
+describe("lineChartSpans", () => {
+  test("gives a point a week, the newest a whole week", () => {
+    const spans = lineChartSpans(consecutiveDays(365));
+
+    assert.equal(spans.length, 52);
+    assert.deepEqual(spans.at(-1), consecutiveDays(365).slice(-7));
+  });
+
+  test("puts the days left over, fewer than a week, into the first week", () => {
+    // 365 days are 52 weeks and a day.
+    assert.equal(lineChartSpans(consecutiveDays(365))[0].length, 8);
   });
 });
 
@@ -270,6 +324,19 @@ describe("countryMeasures", () => {
     const iran = countryMeasures(data, ["bbc", "fox"], "population").find(measures => measures.code === "IRN");
 
     assert.equal(iran.mentionsPercentage, 0);
+  });
+
+  test("leaves an outlet's days with too few mentions out of its share", () => {
+    // The BBC's 5 mentions of China on the 23rd are a gap in GDELT's data,
+    // not news: counted, they'd take Israel down to 10 of 15.
+    const data = siteData(
+      { "2026-09-22": { bbc: { ISR: 10 } }, "2026-09-23": { bbc: { CHN: 5 } } },
+      { population: { ISR: 10, CHN: 90 } },
+    );
+
+    const israel = countryMeasures(data, ["bbc"], "population").find(measures => measures.code === "ISR");
+
+    assert.equal(israel.mentionsPercentage, 1);
   });
 
   test("leaves off countries with no figure for the chosen benchmark", () => {

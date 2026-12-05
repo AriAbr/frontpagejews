@@ -138,15 +138,15 @@ def describe_site_data():
     def test_gives_no_fetch_time_with_nothing_cached():
         assert site_data.site_data()["last_fetched"] is None
 
-    def test_lists_the_months_with_cached_days_but_this_one(mocker):
-        """This month isn't over; the last days shown cover it"""
+    def test_lists_the_years_with_cached_days_but_this_one(mocker):
+        """This year isn't over; the last 12 months cover it"""
         mocker.patch.object(site_data, "datetime", wraps=datetime)
         site_data.datetime.now.return_value = datetime(2026, 10, 20, tzinfo=UTC)
         cache_day("2024-03-31", {"abcnews.go.com": {"ISR": 1}})
-        cache_day("2026-09-30", {"abcnews.go.com": {"ISR": 1}})
-        cache_day("2026-10-01", {"abcnews.go.com": {"ISR": 1}})
+        cache_day("2025-12-31", {"abcnews.go.com": {"ISR": 1}})
+        cache_day("2026-01-01", {"abcnews.go.com": {"ISR": 1}})
 
-        assert site_data.site_data()["months"] == ["2024-03", "2026-09"]
+        assert site_data.site_data()["years"] == ["2024", "2025"]
 
     def test_includes_each_benchmarks_figures():
         """A benchmark not fetched yet is there but empty"""
@@ -159,47 +159,61 @@ def describe_site_data():
         }
 
 
-def describe_month_data():
-    """Tests for the data of a month the visitor picks"""
+def describe_year_data():
+    """Tests for the data of a year the visitor picks"""
 
-    def test_gives_each_day_of_the_month_and_no_others():
-        cache_day("2024-02-29", {"abcnews.go.com": {"ISR": 1}})
-        cache_day("2024-03-01", {"abcnews.go.com": {"ISR": 2}})
-        cache_day("2024-03-31", {"abcnews.go.com": {"ISR": 3}})
-        cache_day("2024-04-01", {"abcnews.go.com": {"ISR": 4}})
+    def test_gives_each_day_of_the_year_and_no_others():
+        cache_day("2023-12-31", {"abcnews.go.com": {"ISR": 1}})
+        cache_day("2024-01-01", {"abcnews.go.com": {"ISR": 2}})
+        cache_day("2024-12-31", {"abcnews.go.com": {"ISR": 3}})
+        cache_day("2025-01-01", {"abcnews.go.com": {"ISR": 4}})
         cache_history("population", {"2024": {}})
         cache_history("gdp", {"2024": {}})
-        cache_history("conflict_deaths", {"countries": [], "months": {"2024-03": {}}})
+        cache_history("conflict_deaths", {"countries": [], "months": {"2024-12": {}}})
 
-        days = site_data.month_site_data("2024-03")["days"]
+        days = site_data.year_site_data("2024")["days"]
 
-        assert [day["date"] for day in days] == ["2024-03-01", "2024-03-31"]
+        assert [day["date"] for day in days] == ["2024-01-01", "2024-12-31"]
         assert days[0]["country_set_mentions_by_outlet"]["abc"] == {"ISR": 2}
 
-    def test_sums_the_conflict_deaths_over_the_12_months_up_to_the_month():
-        """March 2023 is 13 months back from March 2024, so it's left out"""
-        months = {month: {} for month in benchmarks.ucdp.months_between("2023-03", "2024-08")}
-        months["2023-03"] = {"ISR": 100}
-        months["2023-10"] = {"ISR": 7}
-        months["2024-03"] = {"ISR": 2}
-        months["2024-04"] = {"ISR": 1000}
+    def test_sums_the_conflict_deaths_over_the_years_12_months():
+        """December 2023 and January 2025 are either side of 2024, so they're left out"""
+        months = {month: {} for month in benchmarks.ucdp.months_between("2023-01", "2025-06")}
+        months["2023-12"] = {"ISR": 100}
+        months["2024-01"] = {"ISR": 7}
+        months["2024-12"] = {"ISR": 2}
+        months["2025-01"] = {"ISR": 1000}
         cache_history("population", {"2024": {}})
         cache_history("gdp", {"2024": {}})
         cache_history("conflict_deaths", {"countries": ["ISR", "UKR"], "months": months})
 
-        month_data = site_data.month_site_data("2024-03")
+        year_data = site_data.year_site_data("2024")
 
-        assert month_data["benchmark_figures"]["conflict_deaths"] == {"ISR": 9, "UKR": 0}
+        assert year_data["benchmark_figures"]["conflict_deaths"] == {"ISR": 9, "UKR": 0}
 
-    def test_gives_the_population_and_gdp_of_the_months_year():
+    def test_sums_ucdps_latest_12_months_for_a_year_it_has_not_reached_the_end_of():
+        """Last year, when UCDP has only up to August of it"""
+        months = {month: {} for month in benchmarks.ucdp.months_between("2025-01", "2026-08")}
+        months["2025-08"] = {"ISR": 100}
+        months["2025-09"] = {"ISR": 7}
+        months["2026-08"] = {"ISR": 2}
+        cache_history("population", {"2026": {}})
+        cache_history("gdp", {"2026": {}})
+        cache_history("conflict_deaths", {"countries": ["ISR"], "months": months})
+
+        year_data = site_data.year_site_data("2026")
+
+        assert year_data["benchmark_figures"]["conflict_deaths"] == {"ISR": 9}
+
+    def test_gives_the_population_and_gdp_of_the_year():
         cache_history("population", {"2024": {"ISR": 9}, "2025": {"ISR": 10}})
         cache_history("gdp", {"2024": {"ISR": 500}, "2025": {"ISR": 520}})
-        cache_history("conflict_deaths", {"countries": [], "months": {"2024-03": {}}})
+        cache_history("conflict_deaths", {"countries": [], "months": {"2024-12": {}}})
 
-        month_data = site_data.month_site_data("2024-03")
+        year_data = site_data.year_site_data("2024")
 
-        assert month_data["benchmark_figures"]["population"] == {"ISR": 9}
-        assert month_data["benchmark_figures"]["gdp"] == {"ISR": 500}
+        assert year_data["benchmark_figures"]["population"] == {"ISR": 9}
+        assert year_data["benchmark_figures"]["gdp"] == {"ISR": 500}
 
     def test_gives_the_newest_population_and_gdp_for_a_year_the_world_bank_has_none_for():
         """It publishes a year's figures the summer after"""
@@ -207,10 +221,10 @@ def describe_month_data():
         cache_history("gdp", {"2024": {"ISR": 500}})
         cache_history("conflict_deaths", {"countries": [], "months": {"2026-03": {}}})
 
-        month_data = site_data.month_site_data("2026-03")
+        year_data = site_data.year_site_data("2026")
 
-        assert month_data["benchmark_figures"]["population"] == {"ISR": 10}
-        assert month_data["benchmark_figures"]["gdp"] == {"ISR": 500}
+        assert year_data["benchmark_figures"]["population"] == {"ISR": 10}
+        assert year_data["benchmark_figures"]["gdp"] == {"ISR": 500}
 
 
 def describe_dashboard():
@@ -245,13 +259,13 @@ def describe_dashboard():
 
         assert response.json()["days"][0]["country_set_mentions_by_outlet"]["abc"] == {"ISR": 1}
 
-    def test_serves_a_months_data(client):
+    def test_serves_a_years_data(client):
         cache_day("2024-03-05", {"abcnews.go.com": {"ISR": 1}})
         cache_history("population", {"2024": {}})
         cache_history("gdp", {"2024": {}})
         cache_history("conflict_deaths", {"countries": [], "months": {"2024-03": {}}})
 
-        response = client.get("/months/2024-03.json")
+        response = client.get("/years/2024.json")
 
         assert response.json()["days"][0]["date"] == "2024-03-05"
 
@@ -260,19 +274,17 @@ def describe_build_site():
     """Tests for writing the site out as static files"""
 
     def test_writes_the_page_the_data_and_the_scripts(tmp_path):
-        cache_day("2026-09-22", {"abcnews.go.com": {"ISR": 1}})
-        cache_history("population", {"2026": {}})
-        cache_history("gdp", {"2026": {}})
-        cache_history("conflict_deaths", {"countries": [], "months": {"2026-09": {}}})
+        cache_day("2025-09-22", {"abcnews.go.com": {"ISR": 1}})
+        cache_history("population", {"2025": {}})
+        cache_history("gdp", {"2025": {}})
+        cache_history("conflict_deaths", {"countries": [], "months": {"2025-09": {}}})
         out = tmp_path / "build"
 
         call_command("build_site", out=out, stdout=io.StringIO())
 
         assert "<canvas" in (out / "index.html").read_text()
-        assert json.loads((out / "data.json").read_text())["days"][0]["date"] == "2026-09-22"
-        assert (
-            json.loads((out / "months" / "2026-09.json").read_text())["days"][0]["date"] == "2026-09-22"
-        )
+        assert json.loads((out / "data.json").read_text())["days"][0]["date"] == "2025-09-22"
+        assert json.loads((out / "years" / "2025.json").read_text())["days"][0]["date"] == "2025-09-22"
         assert (out / "static" / "frontpagejews" / "page.js").exists()
         assert not (out / "static" / "admin").exists()
 

@@ -1,4 +1,4 @@
-// Each country's daily share of mentions, as it is, against its share of the
+// Each country's share of mentions week by week, against its share of the
 // benchmark.
 //
 // The axis is sized for coverage and fixed, whichever benchmark is chosen, so
@@ -18,7 +18,7 @@ const AXIS_MAX = 0.16;
 // A share as a percentage, or a gap where there is no figure.
 const percentOrGap = value => (value == null ? null : 100 * value);
 
-// rows: one per day, from `lineChartRows` in chart-data.js.
+// rows: one per week, from `lineChartRows` in chart-data.js.
 // benchmarkDisplaySettings: the benchmark's entry in BENCHMARK_DISPLAY_SETTINGS,
 // which names the benchmark lines: "Israel population".
 export function drawLineChart({ rows, benchmarkDisplaySettings, focus, comparison }) {
@@ -34,7 +34,7 @@ export function drawLineChart({ rows, benchmarkDisplaySettings, focus, compariso
     borderWidth: 2.5,
     pointRadius: 2,
   });
-  // The benchmark is the same every day, so its share is a flat line.
+  // The benchmark is the same every week, so its share is a flat line.
   const benchmarkLine = (label, share, color, tooltipGroup) => ({
     label: `${label} (${share == null ? "no figure" : percent(share)})`,
     // The tooltip gives the share as the coverage lines do, and as the
@@ -109,7 +109,7 @@ export function drawLineChart({ rows, benchmarkDisplaySettings, focus, compariso
         // dataset's dash. (Point-style legends ignore the dash.)
         legend: { labels: { boxWidth: 32, boxHeight: 0 } },
         tooltip: {
-          // At the top, beside the line down the hovered day. See drawTooltip
+          // At the top, beside the line down the hovered week. See drawTooltip
           // in chart-common.js.
           atTopBesideDay: true,
           // Each country's benchmark before its coverage, as in the scatter's
@@ -119,14 +119,10 @@ export function drawLineChart({ rows, benchmarkDisplaySettings, focus, compariso
             return Boolean(b.dataset.isBenchmark) - Boolean(a.dataset.isBenchmark);
           },
           callbacks: {
-            // "June 14, 2023" rather than "2023-06-14", with the month in full as elsewhere on the page.
-            title: items => {
-              const date = new Date(`${items[0].label}T00:00:00Z`);
-              return date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
-            },
-            // A day without data has no coverage lines in the tooltip, which
+            title: items => describeDates(rows[items[0].dataIndex]),
+            // A week without data has no coverage lines in the tooltip, which
             // leaves out missing values, so this says why, once.
-            footer: items => explainDayWithoutData(rows[items[0].dataIndex]),
+            footer: items => explainWeekWithoutData(rows[items[0].dataIndex]),
             // Number first, as in the headline: "6.0% share of coverage". The
             // swatch, not the words, ties the row to its line. Benchmark lines'
             // tooltip labels already give their share.
@@ -142,8 +138,15 @@ export function drawLineChart({ rows, benchmarkDisplaySettings, focus, compariso
   hideTooltipOnPressElsewhere(lineChart);
 }
 
-// The day's multiple, as in the headline: "6.5× expected coverage". None on a
-// day the country wasn't mentioned, or where it has no figure for the
+// A week as "June 14 – 20, 2023" rather than "2023-06-14", with the month in
+// full as elsewhere on the page.
+const fullDate = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+function describeDates({ date, lastDate }) {
+  return fullDate.formatRange(new Date(`${date}T00:00:00Z`), new Date(`${lastDate}T00:00:00Z`));
+}
+
+// The week's multiple, as in the headline: "6.5× expected coverage". None in a
+// week the country wasn't mentioned, or where it has no figure for the
 // benchmark: a multiple of nothing means nothing.
 function expectedCoverage(mentionsPercentage, benchmarkPercentage) {
   if (!mentionsPercentage || !benchmarkPercentage) return null;
@@ -172,8 +175,8 @@ function aboveAxisNotes(notes) {
   };
 }
 
-// A Chart.js plugin putting a line down the hovered day, which ties the
-// tooltip at the top to its day. An element behind the canvas rather than
+// A Chart.js plugin putting a line down the hovered week, which ties the
+// tooltip at the top to its week. An element behind the canvas rather than
 // drawn on it, so it fades and glides with the tooltip, by the same CSS, and
 // sits under the lines.
 const hoveredDayLine = {
@@ -192,23 +195,23 @@ const hoveredDayLine = {
     }
     dayLine.style.top = `${chartArea.top}px`;
     dayLine.style.height = `${chartArea.bottom - chartArea.top}px`;
-    // It glides from one day to the next, but where it was hidden, it fades
-    // in at the new day, as the tooltip does.
+    // It glides from one week to the next, but where it was hidden, it fades
+    // in at the new week, as the tooltip does.
     dayLine.classList.toggle("gliding", dayLine.classList.contains("shown"));
     dayLine.classList.add("shown");
     dayLine.style.transform = `translateX(${Math.round(hovered.element.x)}px)`;
   },
 };
 
-// A Chart.js plugin shading the days with no coverage to show, where the
+// A Chart.js plugin shading the weeks with no coverage to show, where the
 // lines break, with a "No data ⓘ" note across them, so the break reads as
 // missing data rather than a gap in the chart. Hovering or tapping the note
-// says why. Where the band is too narrow for the note (a single day), the note
+// says why. Where the band is too narrow for the note (a single week), the note
 // goes beside it, on the side with more room, as a half see-through badge,
 // with a line pointing back to the band. The notes are buttons in the page
 // over the canvas, so they can be focused and tapped.
 function noDataBands(rows) {
-  // Each run of days without data, by its first and last day's index.
+  // Each run of weeks without data, by its first and last week's index.
   const runs = [];
   rows.forEach((row, dayIndex) => {
     if (row.focusMentionsPercentage !== null) return;
@@ -216,7 +219,7 @@ function noDataBands(rows) {
     if (previousRun && previousRun.lastDay === dayIndex - 1) previousRun.lastDay = dayIndex;
     else runs.push({ firstDay: dayIndex, lastDay: dayIndex });
   });
-  // From the last day with data before the run to the first one after, where
+  // From the last week with data before the run to the first one after, where
   // the lines stop and start again, or to the plot's edge.
   const bandEdges = (x, chartArea, { firstDay, lastDay }) => ({
     left: firstDay > 0 ? x.getPixelForValue(firstDay - 1) : chartArea.left,
@@ -268,9 +271,9 @@ function noDataBands(rows) {
   };
 }
 
-// Why a run of days has no coverage to show, for its "No data" note. No dates:
-// the note sits on them. The selected outlets are the same every day, and so
-// are the sources missing, as a day has data if any source does.
+// Why a run of weeks has no coverage to show, for its "No data" note. No dates:
+// the note sits on them. The selected outlets are the same every week, and so
+// are the sources missing, as a week has data if any source does.
 export function explainDayRangeWithoutData(rows, { firstDay, lastDay }) {
   const runRows = rows.slice(firstDay, lastDay + 1);
   const reasons = [];
@@ -286,17 +289,17 @@ export function explainDayRangeWithoutData(rows, { firstDay, lastDay }) {
   return reasons.join(" ");
 }
 
-// Why a day has no coverage to show, for its popup, or "" for a day that has.
-function explainDayWithoutData(row) {
+// Why a week has no coverage to show, for its popup, or "" for one that has.
+function explainWeekWithoutData(row) {
   if (row.focusMentionsPercentage !== null) return "";
   const reasons = [];
   if (row.sourcesWithoutData.includes("gdelt")) {
     reasons.push(row.gdeltHasDay
-      ? `GDELT picked up fewer than ${MIN_MENTIONS_PER_DAY} country mentions this day for the selected outlets, most likely a gap in its data collection.`
-      : "GDELT, the database we pull most outlets' data from, had an outage and has no articles for this day.");
+      ? `GDELT picked up fewer than ${MIN_MENTIONS_PER_DAY} country mentions a day this week for the selected outlets, most likely a gap in its data collection.`
+      : "GDELT, the database we pull most outlets' data from, had an outage and has no articles for this week.");
   }
   if (row.sourcesWithoutData.includes("nyt")) {
-    reasons.push("We don't have a complete count from the New York Times for this day yet.");
+    reasons.push("We don't have a complete count from the New York Times for this week yet.");
   }
   return `No data: ${reasons.join(" ")}`;
 }

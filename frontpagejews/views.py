@@ -7,8 +7,8 @@ from django.templatetags.static import static
 from django.views.generic import TemplateView
 
 from frontpagejews.countries import country_name
-from frontpagejews.news_coverage import DAYS_SHOWN, OUTLETS
-from frontpagejews.site_data import FOCUS, month_site_data, site_data
+from frontpagejews.news_coverage import OUTLETS
+from frontpagejews.site_data import FOCUS, site_data, year_site_data
 
 # For visitors to paste into a new Claude chat (see claude.js). It only
 # connects Claude to the data, so the visitor steers the conversation.
@@ -37,7 +37,6 @@ def page_context():
         "focus_name": focus_name,
         "claude_prompt": CLAUDE_PROMPT,
         "outlets": {slug: outlet.name for slug, outlet in OUTLETS.items()},
-        "days_shown": DAYS_SHOWN,
         "ga_measurement_id": settings.GA_MEASUREMENT_ID,
         "sentry_dsn": settings.SENTRY_DSN,
         # Brevo's "frontpagejews signup" form. Brevo emails each address a
@@ -59,5 +58,5 @@ def data(request):
     return JsonResponse(site_data())
 
 
-def month(request, month):
-    return JsonResponse(month_site_data(month))
+def year(request, year):
+    return JsonResponse(year_site_data(year))

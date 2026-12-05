@@ -181,16 +181,17 @@ export function percentagesOfTotal(countsByCountry) {
 
 // Each country's percentage of coverage, with every outlet weighted equally:
 // each outlet's percentages of its own mentions over the given days, averaged
-// over the outlets. An outlet without data there is left out of the average
+// over the outlets. Only the days an outlet has data for count towards its
+// percentages, and an outlet without data on any is left out of the average
 // rather than counted as 0% for everyone (see hasData). Returns the
 // percentages and how many outlets went into them.
 export function outletAveragedPercentages(days, selectedOutlets, outletSources, minMentions) {
   const percentageTotals = {};
   let outletsAveraged = 0;
   for (const slug of selectedOutlets) {
-    const outletMentions = mentionsByCountry(days, [slug]);
-    if (!hasData(outletMentions, outletSources[slug], minMentions)) continue;
-    const outletPercentages = percentagesOfTotal(outletMentions);
+    const outletDays = daysWithData(days, slug, outletSources[slug], minMentions);
+    if (!outletDays.length) continue;
+    const outletPercentages = percentagesOfTotal(mentionsByCountry(outletDays, [slug]));
     for (const [code, percentage] of Object.entries(outletPercentages)) {
       percentageTotals[code] = (percentageTotals[code] ?? 0) + percentage;
     }
@@ -204,9 +205,14 @@ export function outletAveragedPercentages(days, selectedOutlets, outletSources, 
   return { percentages, outletsAveraged };
 }
 
-// Whether an outlet's mentions over some days are data to go by. GDELT doesn't
-// say when it's missing an outlet's articles, so a GDELT outlet with fewer
-// than minMentions is taken to be missing them: GDELT's outages, the NY Post's
+// The days an outlet has data for, of the given days (see hasData).
+function daysWithData(days, slug, source, minMentions) {
+  return days.filter(day => hasData(mentionsByCountry([day], [slug]), source, minMentions));
+}
+
+// Whether an outlet's mentions on a day are data to go by. GDELT doesn't say
+// when it's missing an outlet's articles, so a GDELT outlet with fewer than
+// minMentions is taken to be missing them: GDELT's outages, the NY Post's
 // 2020-23 gap. The NYT is left out of the days it has no complete count for
 // (see site_data.py), so the mentions it has are all there were, however few.
 function hasData(outletMentions, source, minMentions) {
@@ -215,13 +221,14 @@ function hasData(outletMentions, source, minMentions) {
   return mentionCount > 0;
 }
 
-// The sources of the selected outlets that have nothing for a day: "gdelt"
-// if none of its outlets has data, "nyt" if the NYT has no complete count.
-function sourcesWithoutData(day, selectedOutlets, outletSources) {
+// The sources of the selected outlets that have nothing on any of the given
+// days: "gdelt" if none of its outlets has data, "nyt" if the NYT has no
+// complete count.
+function sourcesWithoutData(days, selectedOutlets, outletSources) {
   const sourcesWithData = new Set();
   for (const slug of selectedOutlets) {
-    const outletMentions = mentionsByCountry([day], [slug]);
-    if (hasData(outletMentions, outletSources[slug], MIN_MENTIONS_PER_DAY)) sourcesWithData.add(outletSources[slug]);
+    const outletDays = daysWithData(days, slug, outletSources[slug], MIN_MENTIONS_PER_DAY);
+    if (outletDays.length) sourcesWithData.add(outletSources[slug]);
   }
   const selectedSources = new Set(selectedOutlets.map(slug => outletSources[slug]));
   return [...selectedSources].filter(source => !sourcesWithData.has(source)).sort();
@@ -263,30 +270,60 @@ export function withComposite(data, weights) {
 // quiet ones (20 or more).
 export const MIN_MENTIONS_PER_DAY = 10;
 
-// One row per day: both countries' share of mentions that day, and of the
-// world's total for the benchmark.
+const DAYS_PER_WEEK = 7;
+
+// The days each of the line chart's points covers: a week each, counted back
+// from the newest day, so that the newest point is a whole week. The days left
+// over at the start, fewer than a week, go into the first week rather than a
+// point of their own, which would be too few days to go by.
+export function lineChartSpans(days) {
+  // The days that don't make up a whole week, at the start.
+  const leftoverDayCount = days.length % DAYS_PER_WEEK;
+
+  // Whole weeks from there to the newest day.
+  const spans = [];
+  for (let start = leftoverDayCount; start < days.length; start += DAYS_PER_WEEK) {
+    spans.push(days.slice(start, start + DAYS_PER_WEEK));
+  }
+
+  // The leftover days join the first week, or with no whole week, are the
+  // only point.
+  const leftoverDays = days.slice(0, leftoverDayCount);
+  if (!leftoverDays.length) return spans;
+  if (!spans.length) return [leftoverDays];
+  spans[0] = [...leftoverDays, ...spans[0]];
+  return spans;
+}
+
+// One row per point, a week (see lineChartSpans): both countries' share of
+// mentions over its days, and of the world's total for the benchmark.
 export function lineChartRows(data, selectedOutlets, comparisonCode, benchmark) {
   const benchmarkPercentages = percentagesOfTotal(data.benchmark_figures[benchmark]);
-  return data.days.map(day => {
+  return lineChartSpans(data.days).map(spanDays => {
     const { percentages: mentionsPercentages, outletsAveraged } = outletAveragedPercentages(
-      [day],
+      spanDays,
       selectedOutlets,
       data.outlet_sources,
       MIN_MENTIONS_PER_DAY,
     );
-    // A day without data from any selected outlet has no shares at all,
-    // rather than 0% for everyone: GDELT has no data for it (June 15 to July
-    // 1, 2025), or next to none from these outlets, and the NYT has no
+    // A point without data from any selected outlet has no shares at all,
+    // rather than 0% for everyone: GDELT has no data for its days (June 15 to
+    // July 1, 2025), or next to none from these outlets, and the NYT has no
     // complete count. Null, so the line breaks there rather than falling to 0.
     const hasMentions = outletsAveraged > 0;
     return {
-      date: day.date,
-      // Whether GDELT has the day at all, from any of its outlets, which tells
-      // an outage on its side from a day the selected outlets were missing.
-      gdeltHasDay: Object.entries(day.country_set_mentions_by_outlet).some(
-        ([slug, counts]) => data.outlet_sources[slug] === "gdelt" && Object.keys(counts).length > 0,
+      // The point's first and last day.
+      date: spanDays[0].date,
+      lastDate: spanDays.at(-1).date,
+      // Whether GDELT has any of the days at all, from any of its outlets,
+      // which tells an outage on its side from days the selected outlets were
+      // missing.
+      gdeltHasDay: spanDays.some(day =>
+        Object.entries(day.country_set_mentions_by_outlet).some(
+          ([slug, counts]) => data.outlet_sources[slug] === "gdelt" && Object.keys(counts).length > 0,
+        ),
       ),
-      sourcesWithoutData: sourcesWithoutData(day, selectedOutlets, data.outlet_sources),
+      sourcesWithoutData: sourcesWithoutData(spanDays, selectedOutlets, data.outlet_sources),
       focusMentionsPercentage: hasMentions ? (mentionsPercentages[data.focus] ?? 0) : null,
       focusBenchmarkPercentage: benchmarkPercentages[data.focus] ?? null,
       comparisonMentionsPercentage: hasMentions ? (mentionsPercentages[comparisonCode] ?? 0) : null,

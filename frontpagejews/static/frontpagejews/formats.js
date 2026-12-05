@@ -45,14 +45,9 @@ export function describeOutlets(selectedCount, outletCount) {
   return `all ${outletCount} outlets`;
 }
 
-// "2024-03" → "March 2024".
-export function monthName(month) {
-  return new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
-}
-
-// The period shown: the month picked, or with none, "last 30 days".
-export function describePeriod(month, daysShown) {
-  return month ? monthName(month) : `last ${daysShown} days`;
+// The period shown: the year picked, "2024", or with none, "last 12 months".
+export function describePeriod(year) {
+  return year ?? "last 12 months";
 }
 
 // How long ago a moment was, in the largest whole unit that reads naturally:

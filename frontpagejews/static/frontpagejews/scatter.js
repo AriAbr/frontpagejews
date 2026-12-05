@@ -26,7 +26,7 @@ const tickPercent = fraction => `${Math.round(fraction * 100)}%`;
 // benchmarkPercentage} per country, the percentages as fractions of the total.
 // benchmarkTotal: the benchmark's total, so a figure over it is a share.
 // benchmarkDisplaySettings: the benchmark's entry in BENCHMARK_DISPLAY_SETTINGS.
-// period: the days the mentions cover, as the page names them: "last 30 days", "March 2024".
+// period: the days the mentions cover, as the page names them: "last 12 months", "2024".
 // noDataExplanation: for a period without a single day of data, why. The
 // chart is drawn without dots, so it's clear what would be there, and the
 // plot is shaded with the line chart's "No data ⓘ" note over it.

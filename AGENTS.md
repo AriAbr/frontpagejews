@@ -19,11 +19,11 @@ site shows. Unlike the days, they're disposable: deleting them only means
 re-downloading.
 
 The site is static. `manage.py build_site` writes the dashboard to `build/`: the
-page, a `data.json` of each outlet's daily mentions over the last 30 days, and
-the scripts. The scripts work out everything that depends on the visitor's
-choice of outlets, comparison country and benchmark in the browser
-(`choices.js` and `chart-data.js`, tested with `npm test`). Locally,
-`runserver` serves the same page and data.
+page, a `data.json` of each outlet's daily mentions over the last 12 months, a
+file per year under `years/`, and the scripts. The scripts work out everything
+that depends on the visitor's choice of outlets, comparison country, benchmark
+and period in the browser (`choices.js` and `chart-data.js`, tested with
+`npm test`). Locally, `runserver` serves the same page and data.
 
 ## Tech Stack
 

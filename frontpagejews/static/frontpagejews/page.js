@@ -1,4 +1,4 @@
-// Loads data.json, and the month's file if the visitor picked a month, applies
+// Loads data.json, and the year's file if the visitor picked a year, applies
 // the visitor's choices from the query string, and fills in the page.
 import { BENCHMARK_DISPLAY_SETTINGS } from "./benchmark-display-settings.js";
 import { setUpControls } from "./controls.js";
@@ -28,9 +28,9 @@ const siteData = await fetchJson("data.json");
 // The charts are drawn once, onto canvases, so their text is in whatever font
 // has loaded by then: wait for Noto Sans.
 await document.fonts.ready;
-// A picked month's days take the place of the last days.
-const { month } = choicesFromUrl(location.search, siteData);
-const allData = month ? { ...siteData, ...(await fetchJson(`months/${month}.json`)) } : siteData;
+// A picked year's days take the place of the last 12 months.
+const { year } = choicesFromUrl(location.search, siteData);
+const allData = year ? { ...siteData, ...(await fetchJson(`years/${year}.json`)) } : siteData;
 const shownData = withoutCountries(allData, allData.home_countries);
 // Read before they're combined, while the data still names each of them.
 const { comparisonCountries } = choicesFromUrl(location.search, shownData);
@@ -59,14 +59,14 @@ const suggestedCombination = combiningSuggestion(
   choices.map(choice => choice.code).filter(code => !comparisonCountries.includes(code)),
 );
 const suggestion = suggestedCombination && { ...suggestedCombination, name: countryName(data, suggestedCombination.code) };
-const period = describePeriod(month, siteData.days.length);
+const period = describePeriod(year);
 
 document.getElementById("comparison-name").textContent = comparison.name;
 fillBenchmarkSpans(".benchmark-noun", BENCHMARK_DISPLAY_SETTINGS[benchmark].noun);
 fillBenchmarkSpans(".benchmark-share", BENCHMARK_DISPLAY_SETTINGS[benchmark].share);
 fillBenchmarkSpans(".benchmark-short-share", BENCHMARK_DISPLAY_SETTINGS[benchmark].shortShare);
-// The page says "last 30 days" until a month is picked.
-if (month) {
+// The page says "last 12 months" until a year is picked.
+if (year) {
   for (const span of document.querySelectorAll(".period")) span.textContent = period;
 }
 if (data.last_fetched) showLastFetched(new Date(data.last_fetched));
@@ -76,9 +76,8 @@ setUpControls({
   suggestion,
   selectedOutlets,
   benchmark,
-  months: data.months,
-  month,
-  daysShown: siteData.days.length,
+  years: data.years,
+  year,
 });
 drawSummaryBar({
   focus,

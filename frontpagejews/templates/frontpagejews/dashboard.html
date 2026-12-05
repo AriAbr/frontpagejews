@@ -115,7 +115,7 @@
             <span class="heading" id="outlets-heading">News outlets</span>
             <input type="hidden" name="vs" />
             <input type="hidden" name="by" />
-            <input type="hidden" name="month" />
+            <input type="hidden" name="year" />
             {# A button that opens the checkboxes. It starts with the default, every outlet, so it has its height before the script fills in the outlets chosen. #}
             <div class="outlets-dropdown">
               <button type="button"
@@ -136,9 +136,9 @@
           </form>
           <div>
             <span class="heading" id="period-heading">Period</span>
-            {# A button that opens the last days and a year's months, between links a month earlier and later. The script fills them in, the button too: it starts empty rather than with the last days, which would show while a picked month loads. #}
+            {# A button that opens the last 12 months and the years, between links a year earlier and later. The script fills them in, the button too: it starts empty rather than with the last 12 months, which would show while a picked year loads. #}
             <div class="period-control">
-              <a class="period-step" id="period-earlier" aria-label="A month earlier">
+              <a class="period-step" id="period-earlier" aria-label="A year earlier">
                 <svg width="6" height="10" viewBox="0 0 6 10" aria-hidden="true">
                   <path d="M5 1 1 5l4 4" />
                 </svg>
@@ -150,24 +150,11 @@
                         aria-controls="period-panel"
                         aria-describedby="period-heading"></button>
                 <div class="period-panel" id="period-panel" hidden>
-                  <a id="period-last-days"></a>
-                  <div class="period-year">
-                    <button type="button" id="period-year-earlier" aria-label="A year earlier">
-                      <svg width="6" height="10" viewBox="0 0 6 10" aria-hidden="true">
-                        <path d="M5 1 1 5l4 4" />
-                      </svg>
-                    </button>
-                    <span id="period-year"></span>
-                    <button type="button" id="period-year-later" aria-label="A year later">
-                      <svg width="6" height="10" viewBox="0 0 6 10" aria-hidden="true">
-                        <path d="m1 1 4 4-4 4" />
-                      </svg>
-                    </button>
-                  </div>
-                  <div class="period-months" id="period-months"></div>
+                  <a id="period-last-months"></a>
+                  <div class="period-years" id="period-years"></div>
                 </div>
               </div>
-              <a class="period-step" id="period-later" aria-label="A month later">
+              <a class="period-step" id="period-later" aria-label="A year later">
                 <svg width="6" height="10" viewBox="0 0 6 10" aria-hidden="true">
                   <path d="m1 1 4 4-4 4" />
                 </svg>
@@ -197,11 +184,11 @@
         <div class="headline" id="headline"></div>
         <h2>
           {{ focus_name }} vs <span id="comparison-name"></span>: coverage vs
-          <span class="benchmark-noun"></span>, <span class="period">last {{ days_shown }} days</span>
+          <span class="benchmark-noun"></span>, <span class="period">last 12 months</span>
         </h2>
         <p>
           Solid: each country's <a class="definition" href="#share-of-coverage">share of coverage</a>
-          in the selected outlets for that day.
+          in the selected outlets for that week.
           <br />
           {# The script fills it in, with the benchmark's noun linked to its definition where it has one. #}
           Dashed: each country's <span class="benchmark-share benchmark-definition"></span>.
@@ -210,7 +197,7 @@
           <canvas id="line-chart"></canvas>
         </div>
         <h2>
-          Every country, <span class="period">last {{ days_shown }} days</span>
+          Every country, <span class="period">last 12 months</span>
         </h2>
         <p>
           Each country's <a class="definition" href="#share-of-coverage">share of coverage</a>
@@ -243,7 +230,7 @@
           </div>
         </div>
         <h2>
-          Largest gaps, <span class="period">last {{ days_shown }} days</span>
+          Largest gaps, <span class="period">last 12 months</span>
         </h2>
         <p>
           The percentage-point gap between each country's
@@ -326,7 +313,7 @@
           Data for all other outlets comes from the <a href="https://www.gdeltproject.org/" target="_blank" rel="noopener">GDELT Project</a>. Those outlets were chosen based on how much data GDELT has for them. Its record has a few gaps, most notably a complete outage from June 15 to July 1, 2025.
         </p>
         <p>
-          The line chart shows breaks for days without data. The other charts use whatever data is available for the period.
+          The line chart shows breaks for weeks without data. The other charts use whatever data is available for the period.
         </p>
         <h3>Definitions</h3>
         <dl>
@@ -358,7 +345,7 @@
           </dd>
           <dt id="conflict-deaths">Conflict deaths</dt>
           <dd>
-            The sum over the 12 months up to and including the period shown, as counted by the <a href="https://ucdp.uu.se/" target="_blank" rel="noopener">Uppsala Conflict Data Program</a> (UCDP), or UCDP's latest 12 months where it does not have recent enough data. The latest months come from UCDP's monthly releases, which it checks and revises later.
+            The sum over the 12 months shown, as counted by the <a href="https://ucdp.uu.se/" target="_blank" rel="noopener">Uppsala Conflict Data Program</a> (UCDP), or UCDP's latest 12 months where it does not have recent enough data. The latest months come from UCDP's monthly releases, which it checks and revises later.
           </dd>
         </dl>
       </section>
