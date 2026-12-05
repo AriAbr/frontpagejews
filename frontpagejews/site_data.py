@@ -6,9 +6,9 @@ comparison country to show are the visitor's choice. Mentions are counted per
 set of countries (see `outlet_country_set_mentions`) and summed per outlet
 here, so the browser only adds up the outlets that are ticked.
 
-`data.json` holds the last `DAYS_SHOWN` days. Each earlier month the visitor can
-pick instead is a file of its own, `months/YYYY-MM.json`, so the page only
-downloads the month it shows.
+`data.json` holds the last `DAYS_SHOWN` days, the last 12 months. Each past year
+the visitor can pick instead is a file of its own, `years/YYYY.json`, so the page
+only downloads the year it shows.
 """
 
 from datetime import UTC, datetime
@@ -88,27 +88,29 @@ def load_complete_nyt_day(day):
     return day_summary
 
 
-def cached_past_months():
-    """The months with cached days, as "YYYY-MM", oldest first. Not the current
-    month, which isn't over yet; the last `DAYS_SHOWN` days cover it."""
-    this_month = f"{datetime.now(UTC):%Y-%m}"
-    all_cached_months = {f"{day:%Y-%m}" for day in gdelt.cached_days()}
-    return sorted(month for month in all_cached_months if month < this_month)
+def cached_past_years():
+    """The years with cached days, as "YYYY", oldest first. Not this year, which
+    isn't over: the last 12 months show it, and its benchmarks, last year's
+    population and GDP and the latest conflict deaths, wouldn't match its days."""
+    this_year = f"{datetime.now(UTC):%Y}"
+    all_cached_years = {f"{day:%Y}" for day in gdelt.cached_days()}
+    return sorted(year for year in all_cached_years if year < this_year)
 
 
-def month_site_data(month):
-    """The days of one month, "YYYY-MM", for the page to show in place of the last
+def year_site_data(year):
+    """The days of one year, "YYYY", for the page to show in place of the last
     `DAYS_SHOWN` days, and the benchmarks' figures for it: population and GDP
-    for its year, and the conflict deaths over the 12 months up to it."""
+    for the year, and the conflict deaths over its 12 months (or UCDP's latest
+    12, for a year it doesn't have to the end yet)."""
     population_history = benchmarks.load_history("population")
-    population_year = benchmarks.world_bank_year_for(population_history, month[:4])
+    population_year = benchmarks.world_bank_year_for(population_history, year)
     gdp_history = benchmarks.load_history("gdp")
-    gdp_year = benchmarks.world_bank_year_for(gdp_history, month[:4])
+    gdp_year = benchmarks.world_bank_year_for(gdp_history, year)
     deaths_history = benchmarks.load_history("conflict_deaths")
-    deaths_months = benchmarks.conflict_deaths_months_for(deaths_history, month)
+    deaths_months = benchmarks.conflict_deaths_months_for(deaths_history, f"{year}-12")
     return {
         "days": load_country_set_mentions_by_outlet(
-            [day for day in gdelt.cached_days() if f"{day:%Y-%m}" == month]
+            [day for day in gdelt.cached_days() if f"{day:%Y}" == year]
         ),
         "benchmark_figures": {
             "population": with_figures_merged_into_focus(population_history[population_year]),
@@ -149,7 +151,7 @@ def site_data():
         },
         "benchmark_figures": figures_by_benchmark,
         "days": daily_country_set_mentions_by_outlet,
-        "months": cached_past_months(),
+        "years": cached_past_years(),
         # For "Data updated 2 hours ago", worked out in the browser.
         "last_fetched": last_fetched.isoformat(timespec="seconds") if last_fetched else None,
     }

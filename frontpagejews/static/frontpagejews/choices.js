@@ -1,12 +1,13 @@
 // The visitor's choices: which outlets, which country to compare with, which
-// benchmark to measure reality by, and which month to show. Read from and
+// benchmark to measure reality by, and which year to show. Read from and
 // written to the query string. Nothing here touches the page.
 import { countryName, groupCode, mentionsByCountry } from "./chart-data.js";
 
-// The outlets, comparison countries, benchmark and month in the query string,
-// falling back to all outlets, the defaults, and no month: the last days
-// shown. A country the data doesn't name, like one left out of it, is dropped,
-// as is Israel, and a month with no data falls back too. The comparison is one
+// The outlets, comparison countries, benchmark and year in the query string,
+// falling back to all outlets, the defaults, and no year: the last 12 months.
+// A country the data doesn't name, like one left out of it, is dropped, as is
+// Israel, and a year with no data falls back too. A link from when the page
+// showed months, "month=2024-03", shows the month's year. The comparison is one
 // country, or a group to combine into one, as in "vs=RUS+UKR".
 export function choicesFromUrl(queryString, data) {
   const params = new URLSearchParams(queryString);
@@ -16,31 +17,31 @@ export function choicesFromUrl(queryString, data) {
   const comparisonInUrl = new Set((params.get("vs") ?? "").split(/[+ ]/));
   const comparisonCountriesInUrl = [...comparisonInUrl].filter(code => code in data.names && code !== data.focus);
   const benchmark = params.get("by");
-  const month = params.get("month");
+  const year = params.get("year") ?? params.get("month")?.slice(0, 4);
   return {
     selectedOutlets: outletsInUrl.length ? outletsInUrl : allOutlets,
     comparisonCountries: comparisonCountriesInUrl.length ? comparisonCountriesInUrl : [data.default_comparison],
     benchmark: benchmark in data.benchmark_figures ? benchmark : data.default_benchmark,
-    month: data.months.includes(month) ? month : null,
+    year: data.years.includes(year) ? year : null,
   };
 }
 
 // The query string for the given choices: the reverse of `choicesFromUrl`. In
 // the same order as the outlet form submits them, so a view has one URL
 // whichever control led to it.
-export function choicesQuery({ selectedOutlets, comparisonCountries, benchmark, month }) {
+export function choicesQuery({ selectedOutlets, comparisonCountries, benchmark, year }) {
   const params = [["vs", groupCode(comparisonCountries)], ["by", benchmark]];
-  if (month) params.push(["month", month]);
+  if (year) params.push(["year", year]);
   params.push(...selectedOutlets.map(slug => ["outlet", slug]));
   return `?${new URLSearchParams(params)}`;
 }
 
-// The periods either side of the month shown, in the order the visitor steps
-// through them: each month there's data for, oldest first, then the last days.
-// Each is a month, null for the last days, or undefined at either end.
-export function neighboringPeriods(months, month) {
-  const periods = [...months, null];
-  const index = periods.indexOf(month);
+// The periods either side of the year shown, in the order the visitor steps
+// through them: each year there's data for, oldest first, then the last 12
+// months. Each is a year, null for the last 12 months, or undefined at either end.
+export function neighboringPeriods(years, year) {
+  const periods = [...years, null];
+  const index = periods.indexOf(year);
   return { earlier: periods[index - 1], later: periods[index + 1] };
 }
 

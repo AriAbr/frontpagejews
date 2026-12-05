@@ -1,9 +1,9 @@
 // The comparison-country picker, the benchmark choice, the outlet checkboxes
-// and the month.
+// and the period.
 //
 // All work by reloading the page with new query-string choices: each country
 // is a link, choosing a benchmark goes to its own URL, the outlets are a GET
-// form, and picking a month goes to its URL.
+// form, and picking a year goes to its URL.
 //
 // Each choice is counted in Google Analytics on the way, as comparison_change,
 // benchmark_change, outlets_change or period_change, with what was chosen.
@@ -14,15 +14,15 @@ import { choicesQuery, countryMatches, neighboringPeriods } from "./choices.js";
 import { describeOutlets, describePeriod } from "./formats.js";
 import { arrowIcon } from "./icons.js";
 
-// months: every month there's data for, "YYYY-MM", oldest first. month: the
-// one shown, or null for the last `daysShown` days.
-export function setUpControls({ choices, comparison, suggestion, selectedOutlets, benchmark, months, month, daysShown }) {
+// years: every past year there's data for, "YYYY", oldest first. year: the
+// one shown, or null for the last 12 months.
+export function setUpControls({ choices, comparison, suggestion, selectedOutlets, benchmark, years, year }) {
   // What's shown, for each control to change one part of.
-  const chosen = { selectedOutlets, comparisonCountries: comparison.members.map(member => member.code), benchmark, month };
+  const chosen = { selectedOutlets, comparisonCountries: comparison.members.map(member => member.code), benchmark, year };
   setUpCountryControl({ choices, comparison, suggestion, chosen });
   setUpBenchmarkControl(chosen);
   setUpOutletControl(chosen);
-  setUpMonthControl({ months, daysShown, chosen });
+  setUpPeriodControl({ years, chosen });
 }
 
 // Country picker: focus opens the full list, typing filters it (anywhere in
@@ -259,14 +259,14 @@ function setUpBenchmarkControl(chosen) {
 // Outlets: a button that opens the checkboxes. Ticking doesn't reload the
 // page, which would close the list after every click; closing it does, if the
 // outlets ticked have changed. The form carries the comparison, benchmark and
-// month along, and starts with the chosen outlets ticked.
-function setUpOutletControl({ selectedOutlets, comparisonCountries, benchmark, month }) {
+// year along, and starts with the chosen outlets ticked.
+function setUpOutletControl({ selectedOutlets, comparisonCountries, benchmark, year }) {
   const form = document.getElementById("outlet-form");
   form.elements.vs.value = groupCode(comparisonCountries);
   form.elements.by.value = benchmark;
-  // With no month, the field is left out, rather than sent empty.
-  form.elements.month.value = month ?? "";
-  form.elements.month.disabled = !month;
+  // With no year, the field is left out, rather than sent empty.
+  form.elements.year.value = year ?? "";
+  form.elements.year.disabled = !year;
   const boxes = [...form.querySelectorAll("input[name=outlet]")];
   for (const box of boxes) box.checked = selectedOutlets.includes(box.value);
   const toggle = document.getElementById("outlets-toggle");
@@ -307,66 +307,35 @@ function setUpOutletControl({ selectedOutlets, comparisonCountries, benchmark, m
   });
 }
 
-const MONTH_ABBREVIATIONS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-// Month: a button that opens a link to the last days and, under it, a year's
-// twelve months, a link each where there's data for it. Arrows beside the
-// year page through the years. It opens on the year shown, or with the last
-// days shown, the newest year. Either side of the button, a link a month
-// earlier and later; a month later than the newest is the last days.
-function setUpMonthControl({ months, daysShown, chosen }) {
+// Period: a button that opens a link to the last 12 months and, under it, a
+// link to each year there's data for, newest first, so the list runs back in
+// time from the last 12 months. Either side of the button, a link a year
+// earlier and later; a year later than the newest is the last 12 months.
+function setUpPeriodControl({ years, chosen }) {
   const toggle = document.getElementById("period-toggle");
   const panel = document.getElementById("period-panel");
   const dropdown = panel.parentElement;
-  toggle.textContent = capitalize(describePeriod(chosen.month, daysShown));
+  toggle.textContent = capitalize(describePeriod(chosen.year));
 
-  const lastDays = document.getElementById("period-last-days");
-  lastDays.href = choicesQuery({ ...chosen, month: null });
-  lastDays.addEventListener("click", () => trackPeriod(null, daysShown));
-  lastDays.textContent = capitalize(describePeriod(null, daysShown));
-  if (!chosen.month) {
-    lastDays.className = "current";
-    lastDays.setAttribute("aria-current", "true");
+  const lastMonths = document.getElementById("period-last-months");
+  lastMonths.href = choicesQuery({ ...chosen, year: null });
+  lastMonths.addEventListener("click", () => trackPeriod(null));
+  lastMonths.textContent = capitalize(describePeriod(null));
+  if (!chosen.year) markCurrent(lastMonths);
+
+  const { earlier, later } = neighboringPeriods(years, chosen.year);
+  setUpStep({ link: document.getElementById("period-earlier"), period: earlier, chosen });
+  setUpStep({ link: document.getElementById("period-later"), period: later, chosen });
+
+  const yearGrid = document.getElementById("period-years");
+  for (const year of [...years].reverse()) {
+    const cell = document.createElement("a");
+    cell.textContent = year;
+    cell.href = choicesQuery({ ...chosen, year });
+    cell.addEventListener("click", () => trackPeriod(year));
+    if (year === chosen.year) markCurrent(cell);
+    yearGrid.append(cell);
   }
-
-  const { earlier, later } = neighboringPeriods(months, chosen.month);
-  setUpStep({ link: document.getElementById("period-earlier"), period: earlier, daysShown, chosen });
-  setUpStep({ link: document.getElementById("period-later"), period: later, daysShown, chosen });
-
-  const firstYear = Number(months[0]?.slice(0, 4));
-  const lastYear = Number(months.at(-1)?.slice(0, 4));
-  const yearLabel = document.getElementById("period-year");
-  const yearEarlier = document.getElementById("period-year-earlier");
-  const yearLater = document.getElementById("period-year-later");
-  const monthGrid = document.getElementById("period-months");
-  let yearShown = Number((chosen.month ?? months.at(-1))?.slice(0, 4));
-  const showYear = year => {
-    yearShown = year;
-    yearLabel.textContent = year;
-    yearEarlier.disabled = year <= firstYear;
-    yearLater.disabled = year >= lastYear;
-    monthGrid.replaceChildren();
-    MONTH_ABBREVIATIONS.forEach((abbreviation, index) => {
-      const month = `${year}-${String(index + 1).padStart(2, "0")}`;
-      // A month without data is a plain span, grayed out, so the grid keeps its shape.
-      const cell = document.createElement(months.includes(month) ? "a" : "span");
-      cell.textContent = abbreviation;
-      if (months.includes(month)) {
-        cell.href = choicesQuery({ ...chosen, month });
-        cell.addEventListener("click", () => trackPeriod(month, daysShown));
-      }
-      if (month === chosen.month) {
-        cell.className = "current";
-        cell.setAttribute("aria-current", "true");
-      }
-      monthGrid.append(cell);
-    });
-  };
-  // With no past months yet, just the last days.
-  panel.querySelector(".period-year").hidden = !months.length;
-  if (months.length) showYear(yearShown);
-  yearEarlier.addEventListener("click", () => showYear(yearShown - 1));
-  yearLater.addEventListener("click", () => showYear(yearShown + 1));
 
   const open = () => {
     panel.hidden = false;
@@ -386,9 +355,7 @@ function setUpMonthControl({ months, daysShown, chosen }) {
       toggle.focus();
     }
   });
-  // Closes when a click or focus lands anywhere else. Focus going nowhere is
-  // left to the click: a year arrow loses it when it's disabled at the first
-  // or last year, and the panel should stay open.
+  // Closes when a click or focus lands anywhere else.
   document.addEventListener("click", event => {
     if (!dropdown.contains(event.target)) close();
   });
@@ -397,23 +364,29 @@ function setUpMonthControl({ months, daysShown, chosen }) {
   });
 }
 
-// A month earlier or later: a link to it, or with none, the arrow grayed out.
-function setUpStep({ link, period, daysShown, chosen }) {
+// A year earlier or later: a link to it, or with none, the arrow grayed out.
+function setUpStep({ link, period, chosen }) {
   if (period === undefined) {
     link.setAttribute("aria-disabled", "true");
     return;
   }
-  link.href = choicesQuery({ ...chosen, month: period });
-  link.title = capitalize(describePeriod(period, daysShown));
-  link.addEventListener("click", () => trackPeriod(period, daysShown));
+  link.href = choicesQuery({ ...chosen, year: period });
+  link.title = capitalize(describePeriod(period));
+  link.addEventListener("click", () => trackPeriod(period));
 }
 
-// A month as "YYYY-MM", or the last days as "last 30 days".
-function trackPeriod(month, daysShown) {
-  track("period_change", { period: month ?? describePeriod(null, daysShown) });
+// The period picked, in bold.
+function markCurrent(link) {
+  link.className = "current";
+  link.setAttribute("aria-current", "true");
 }
 
-// "last 30 days" → "Last 30 days".
+// A year as "YYYY", or the last 12 months as "last 12 months".
+function trackPeriod(year) {
+  track("period_change", { period: year ?? describePeriod(null) });
+}
+
+// "last 12 months" → "Last 12 months".
 function capitalize(text) {
   return text[0].toUpperCase() + text.slice(1);
 }

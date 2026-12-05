@@ -6,7 +6,7 @@ import { describeOutlets } from "./formats.js";
 
 // benchmarkDisplaySettings: the benchmark's entry in BENCHMARK_DISPLAY_SETTINGS.
 // outletCount: how many outlets there are to choose from.
-// period: the days shown, as the page names them: "last 30 days", "March 2024".
+// period: the days shown, as the page names them: "last 12 months", "2024".
 export function drawSummaryBar({ focus, comparison, benchmarkDisplaySettings, selectedOutlets, outletCount, period }) {
   const focusName = element("strong", focus.name);
   focusName.style.color = COLORS.focus;
