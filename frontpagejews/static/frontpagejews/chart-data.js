@@ -380,6 +380,34 @@ export function coverageGapsBySide(measures) {
   return { overCovered, underCovered };
 }
 
+// A country under this share on both sides is left off the gap chart, unless
+// it's highlighted, so a microstate with a handful of articles can't top
+// either side, and the long run of countries a few tenths of a point from
+// their share doesn't bury the rest.
+export const SMALL_SHARE = 0.01;
+
+// The countries the gap chart shows: each at SMALL_SHARE or more on either
+// side, or highlighted (Israel, the comparison country). The rest together as
+// everyoneElse: whatever of each side no country shown accounts for, so the
+// two add up to 100%.
+export function withSmallCountriesTogether(measures, highlightedCodes) {
+  const shown = [];
+  let benchmarkShown = 0;
+  let coverageShown = 0;
+  for (const country of measures) {
+    const isSmall = country.benchmarkPercentage < SMALL_SHARE && country.mentionsPercentage < SMALL_SHARE;
+    if (isSmall && !highlightedCodes.includes(country.code)) continue;
+    shown.push(country);
+    benchmarkShown += country.benchmarkPercentage;
+    coverageShown += country.mentionsPercentage;
+  }
+  const everyoneElse = {
+    benchmarkPercentage: Math.max(0, 1 - benchmarkShown),
+    mentionsPercentage: Math.max(0, 1 - coverageShown),
+  };
+  return { shown, everyoneElse };
+}
+
 // The benchmark added up over every country in the data.
 export function benchmarkTotal(data, benchmark) {
   return sum(Object.values(data.benchmark_figures[benchmark]));

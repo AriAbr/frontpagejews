@@ -12,6 +12,7 @@
 // straight down, and a long bar runs under them: the bars are see-through, so
 // the text reads over them and their length still shows.
 import { ANIMATION, BAR_AXIS_MIDDLE, BAR_AXIS_SIDES, COLORS, FOREGROUND, SIDE_ARROW_SPACE, SIDE_ARROW_WIDTH, SIDE_NAME_SPACE, hideTooltipOnPressElsewhere, noDataNoteElement, OTHER_COUNTRIES_COLOR } from "./chart-common.js";
+import { SMALL_SHARE } from "./chart-data.js";
 import { ordinal, percentagePoints } from "./formats.js";
 import { arrowIcon } from "./icons.js";
 
@@ -94,7 +95,9 @@ Chart.Tooltip.positioners.barStart = tooltipItems => {
 // benchmarkDisplaySettings: the benchmark's entry in BENCHMARK_DISPLAY_SETTINGS.
 // noDataExplanation: for a period without a single day of data, why. The box
 // is drawn empty and shaded, with the "No data ⓘ" note over it.
-export function drawGapChart({ overCovered, underCovered, benchmarkDisplaySettings, focus, comparison, noDataExplanation }) {
+// everyoneElse: the countries not shown, together, from withSmallCountriesTogether.
+export function drawGapChart({ overCovered, underCovered, everyoneElse, benchmarkDisplaySettings, focus, comparison, noDataExplanation }) {
+  if (!noDataExplanation) describeEveryoneElse(everyoneElse, benchmarkDisplaySettings);
   const allCountries = [...overCovered, ...underCovered];
   const axisMax = axisMaxFor(allCountries, benchmarkDisplaySettings);
 
@@ -637,4 +640,11 @@ function shadedWithoutData(wrapper, explanation) {
       shadeElement.style.height = `${height}px`;
     },
   };
+}
+
+// The note under the chart: that the small countries aren't shown.
+function describeEveryoneElse(everyoneElse, benchmarkDisplaySettings) {
+  if (everyoneElse.benchmarkPercentage <= 0 && everyoneElse.mentionsPercentage <= 0) return;
+  document.getElementById("gap-chart-everyone-else").textContent =
+    `Excludes countries with under ${SMALL_SHARE * 100}% of both coverage and ${benchmarkDisplaySettings.noun}.`;
 }

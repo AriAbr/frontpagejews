@@ -190,16 +190,24 @@
           <span class="benchmark-short-share benchmark-definition"></span> and its
           <a class="definition" href="#share-of-coverage">share of coverage</a>, largest first.
         </p>
-        {# The grid lines' labels, and over the dashed line its name and its two sides', placed by the script, outside the scrolling box so they stay in view. #}
-        <div class="gap-chart-axis" id="gap-chart-axis" aria-hidden="true"></div>
-        <div class="gap-chart-scroll" id="gap-chart-scroll">
-          {# Its height is set by the script, a row per country. #}
-          <div class="chart" id="gap-chart-wrap">
-            <canvas id="gap-chart"></canvas>
+        {# Holds the chart and its note, which page.js places in the chart's empty corner. #}
+        <div class="gap-chart-body">
+          {# The grid lines' labels, and over the dashed line its name and its two sides', placed by the script, outside the scrolling box so they stay in view. #}
+          <div class="gap-chart-axis" id="gap-chart-axis" aria-hidden="true"></div>
+          <div class="gap-chart-scroll" id="gap-chart-scroll">
+            {# Its height is set by the script, a row per country. #}
+            <div class="chart" id="gap-chart-wrap">
+              <canvas id="gap-chart"></canvas>
+            </div>
           </div>
+          {# Shows every row, or just the top ones again; the script fills it, and hides it when there are no more rows. #}
+          <button type="button" class="show-all" id="gap-chart-show-all" hidden></button>
+          {# The countries the chart leaves out, in the empty corner under the side with fewer rows, or under the chart where there's no such corner. #}
+          <p class="chart-note" id="gap-chart-note">
+            {# Filled by gap-chart.js. #}
+            <span id="gap-chart-everyone-else"></span>
+          </p>
         </div>
-        {# Shows every row, or just the top ones again; the script fills it, and hides it when there are no more rows. #}
-        <button type="button" class="show-all" id="gap-chart-show-all" hidden></button>
         <h2>
           Every country, <span class="period">last 12 months</span>
         </h2>

@@ -13,6 +13,7 @@ import {
   withComposite,
   withCountriesCombined,
   withoutCountries,
+  withSmallCountriesTogether,
 } from "../../static/frontpagejews/chart-data.js";
 import { siteData } from "./site-data.js";
 
@@ -372,6 +373,35 @@ describe("coverageGapsBySide", () => {
 
     assert.deepEqual(overCovered.map(country => country.code), ["ISR", "IRN"]);
     assert.deepEqual(underCovered.map(country => country.code), ["IND", "CHN"]);
+  });
+});
+
+describe("withSmallCountriesTogether", () => {
+  const country = (code, mentionsPercentage, benchmarkPercentage) => ({ code, mentionsPercentage, benchmarkPercentage });
+
+  test("leaves out countries under 1% on both sides, and adds them up together", () => {
+    const measures = [
+      country("ISR", 0.04, 0.006),
+      country("CHN", 0.08, 0.135),
+      country("TUV", 0.003, 0.0001),
+      country("FJI", 0.004, 0.002),
+      country("PRT", 0.005, 0.012),
+    ];
+
+    const { shown, everyoneElse } = withSmallCountriesTogether(measures, []);
+
+    assert.deepEqual(shown.map(each => each.code), ["ISR", "CHN", "PRT"]);
+    // Whatever of each side the countries shown don't account for.
+    assert.equal(everyoneElse.mentionsPercentage.toFixed(3), "0.875");
+    assert.equal(everyoneElse.benchmarkPercentage.toFixed(3), "0.847");
+  });
+
+  test("always shows the highlighted countries, however small", () => {
+    const measures = [country("ISR", 0.004, 0.006), country("PRI", 0.0007, 0.0004)];
+
+    const { shown } = withSmallCountriesTogether(measures, ["ISR", "PRI"]);
+
+    assert.deepEqual(shown.map(each => each.code), ["ISR", "PRI"]);
   });
 });
 
