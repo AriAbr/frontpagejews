@@ -183,19 +183,23 @@
         {# The script fills this with a line for each of the two countries. #}
         <div class="headline" id="headline"></div>
         <h2>
-          {{ focus_name }} vs <span id="comparison-name"></span>: coverage vs
-          <span class="benchmark-noun"></span>, <span class="period">last 12 months</span>
+          Coverage vs <span class="benchmark-noun"></span>, <span class="period">last 12 months</span>
         </h2>
         <p>
-          Solid: each country's <a class="definition" href="#share-of-coverage">share of coverage</a>
-          in the selected outlets for that week.
-          <br />
-          {# The script fills it in, with the benchmark's noun linked to its definition where it has one. #}
-          Dashed: each country's <span class="benchmark-share benchmark-definition"></span>.
+          The percentage-point gap between each country's
+          <span class="benchmark-short-share benchmark-definition"></span> and its
+          <a class="definition" href="#share-of-coverage">share of coverage</a>, largest first.
         </p>
-        <div class="chart">
-          <canvas id="line-chart"></canvas>
+        {# The grid lines' labels, and over the dashed line its name and its two sides', placed by the script, outside the scrolling box so they stay in view. #}
+        <div class="gap-chart-axis" id="gap-chart-axis" aria-hidden="true"></div>
+        <div class="gap-chart-scroll" id="gap-chart-scroll">
+          {# Its height is set by the script, a row per country. #}
+          <div class="chart" id="gap-chart-wrap">
+            <canvas id="gap-chart"></canvas>
+          </div>
         </div>
+        {# Shows every row, or just the top ones again; the script fills it, and hides it when there are no more rows. #}
+        <button type="button" class="show-all" id="gap-chart-show-all" hidden></button>
         <h2>
           Every country, <span class="period">last 12 months</span>
         </h2>
@@ -230,31 +234,19 @@
           </div>
         </div>
         <h2>
-          Largest gaps, <span class="period">last 12 months</span>
+          {{ focus_name }} vs <span id="comparison-name"></span>: coverage vs
+          <span class="benchmark-noun"></span>, <span class="period">last 12 months</span>
         </h2>
         <p>
-          The percentage-point gap between each country's
-          <span class="benchmark-short-share benchmark-definition"></span> and its
-          <a class="definition" href="#share-of-coverage">share of coverage</a>, largest first.
+          Solid: each country's <a class="definition" href="#share-of-coverage">share of coverage</a>
+          in the selected outlets for that week.
+          <br />
+          {# The script fills it in, with the benchmark's noun linked to its definition where it has one. #}
+          Dashed: each country's <span class="benchmark-share benchmark-definition"></span>.
         </p>
-        {# The script fills this, outside the scrolling box so it stays in view. #}
-        <div class="legend" id="gap-chart-legend"></div>
-        {# Over each half of the chart, beside the line. #}
-        <div class="gap-chart-sides" aria-hidden="true">
-          {# Each with an arrow pointing away from the line, added by gap-chart.js. #}
-          <span id="gap-chart-under-side">Under-represented</span>
-          <span id="gap-chart-over-side">Over-represented</span>
+        <div class="chart">
+          <canvas id="line-chart"></canvas>
         </div>
-        {# The grid lines' labels, placed by the script over the lines, outside the scrolling box so they stay in view. #}
-        <div class="gap-chart-axis" id="gap-chart-axis" aria-hidden="true"></div>
-        <div class="gap-chart-scroll" id="gap-chart-scroll">
-          {# Its height is set by the script, a row per country. #}
-          <div class="chart" id="gap-chart-wrap">
-            <canvas id="gap-chart"></canvas>
-          </div>
-        </div>
-        {# Shows every row, or just the top ones again; the script fills it, and hides it when there are no more rows. #}
-        <button type="button" class="show-all" id="gap-chart-show-all" hidden></button>
       </div>
       <div class="load-failed" id="load-failed" role="alert" hidden>
         <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">

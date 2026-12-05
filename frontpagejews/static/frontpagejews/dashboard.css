@@ -343,16 +343,16 @@ h2 { font-size: 1.1rem; margin: 40px 0 4px; }
 }
 .gap-chart-scroll.fade-top { --fade-top: 24px; }
 .gap-chart-scroll.fade-bottom { --fade-bottom: 24px; }
-/* Headings over the two lists of countries, which start at the canvas's edges:
-   kept in as far as the box below is, by the same room for a scrollbar. */
-/* Either side of the line, which is in the middle: two equal halves, with
-   the same gutters as the scrolling box, so the middle is in line with its. */
-.gap-chart-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 2px; overflow: hidden;
-                   scrollbar-gutter: stable both-edges; font-size: 0.8rem; font-weight: 600; color: var(--fg); }
-.gap-chart-sides span { display: flex; align-items: center; gap: 4px; }
-.gap-chart-sides span:first-child { justify-content: flex-end; }
 .gap-chart-axis { position: relative; height: 1lh; margin-bottom: 2px; font-size: 0.75rem; color: var(--muted); }
-.gap-chart-axis span { position: absolute; transform: translateX(-50%); }
+.gap-chart-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+/* "← Under  Expected coverage  Over →" over the middle: in the country names'
+   color, so the three read as the chart's key rather than as more of the
+   scale. The sides' words reach out from the middle's, each with its arrow on
+   its outer end. */
+.gap-chart-axis .middle, .gap-chart-axis .side { color: var(--fg); }
+.gap-chart-axis .side { display: inline-flex; align-items: center; gap: 4px; }
+.gap-chart-axis .side.under { transform: translateX(-100%); }
+.gap-chart-axis .side.over { transform: none; }
 /* Under the gap chart's rows, centered: outlined, so it reads as a button
    rather than a caption. */
 .show-all { display: block; margin: 10px auto 0; padding: 4px 12px; border: 1px solid var(--border); border-radius: 6px; background: none;
