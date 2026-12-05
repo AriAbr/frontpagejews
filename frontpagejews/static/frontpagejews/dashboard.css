@@ -278,7 +278,7 @@ a.definition:hover { text-decoration-style: solid; }
 @media (max-width: 1009px) { #charts.loading .headline { min-height: 111px; } }
 /* Their headings and descriptions too, but hidden: half filled in, they read
    "Israel vs : coverage vs , last 12 months". */
-#charts.loading > h2, #charts.loading > p { visibility: hidden; }
+#charts.loading > h2, #charts.loading > p, #charts.loading .chart-note { visibility: hidden; }
 #charts.loading .legend, #charts.loading .axis-title { min-height: 1lh; }
 @media (max-width: 699px) {
   #charts.loading .headline { min-height: 176px; }
@@ -291,6 +291,16 @@ a.definition:hover { text-decoration-style: solid; }
 /* The scatter gets its width from the script, so until then it fills the column. */
 #charts.loading .scroll, #charts.loading .scroll-content, #charts.loading .chart.wide { width: 100%; }
 h2 { font-size: 1.1rem; margin: 40px 0 4px; }
+/* What the gap chart leaves out: in the empty corner under the side with
+   fewer rows (data-corner, set by page.js), level with the chart's last row,
+   or else under the chart. */
+.gap-chart-body { position: relative; }
+.chart-note { margin: 6px 0 0; font-size: 0.8rem; color: var(--muted); }
+.chart-note[data-corner] { position: absolute; bottom: 0; margin: 0; }
+.chart-note[data-corner="left"] { left: 16px; }
+.chart-note[data-corner="right"] { right: 16px; text-align: right; }
+/* On a phone, half the chart is too narrow for it: under the chart. */
+@media (max-width: 699px) { .chart-note[data-corner] { position: static; margin: 6px 0 0; text-align: left; } }
 /* The scatter's y-axis beside its scrolling plot, so the scrollbar runs only
    under the plot. The drawn-to-scale scatter scrolls when it's wider than the
    column, and is centered when it isn't. */

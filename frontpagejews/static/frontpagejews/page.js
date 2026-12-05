@@ -14,6 +14,7 @@ import {
   withComposite,
   withCountriesCombined,
   withoutCountries,
+  withSmallCountriesTogether,
 } from "./chart-data.js";
 import { choicesFromUrl, comparisonChoices } from "./choices.js";
 import { withBenchmarkLinked } from "./definitions.js";
@@ -23,6 +24,9 @@ import { drawHeadline } from "./headline.js";
 import { drawLineChart, explainDayRangeWithoutData } from "./line-chart.js";
 import { drawScatter } from "./scatter.js";
 import { drawSummaryBar } from "./summary-bar.js";
+
+// The rows of empty corner the gap chart's note needs to sit in it.
+const NOTE_ROWS = 2;
 
 const siteData = await fetchJson("data.json");
 // The charts are drawn once, onto canvases, so their text is in whatever font
@@ -114,16 +118,32 @@ if (data.days.length) {
     comparison,
     noDataExplanation,
   });
+  // Every country on the scatter, but on the gap chart only those big enough
+  // on either side to read.
+  const { shown, everyoneElse } = withSmallCountriesTogether(measures, [focus.code, comparison.code]);
+  const gapsBySide = coverageGapsBySide(shown);
   drawGapChart({
-    ...coverageGapsBySide(measures),
+    ...gapsBySide,
+    everyoneElse,
     benchmarkDisplaySettings: BENCHMARK_DISPLAY_SETTINGS[benchmark],
     focus,
     comparison,
     noDataExplanation,
   });
+  placeGapChartNote(gapsBySide);
 } else {
   document.getElementById("charts").hidden = true;
   document.getElementById("no-data").hidden = false;
+}
+
+// The gap chart's note on the countries it leaves out goes in the empty corner
+// under the side with fewer rows, where it has at least NOTE_ROWS rows of
+// room; or else under the chart.
+function placeGapChartNote({ overCovered, underCovered }) {
+  const note = document.getElementById("gap-chart-note");
+  const spareRows = Math.abs(overCovered.length - underCovered.length);
+  if (spareRows < NOTE_ROWS) return;
+  note.dataset.corner = underCovered.length < overCovered.length ? "left" : "right";
 }
 
 // A dropped connection, as on a phone switching networks, gets a couple more
