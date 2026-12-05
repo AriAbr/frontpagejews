@@ -11,7 +11,7 @@
 // and names are over its outer parts, gaps outermost, so each list reads
 // straight down, and a long bar runs under them: the bars are see-through, so
 // the text reads over them and their length still shows.
-import { ANIMATION, COLORS, drawLegend, FOREGROUND, hideTooltipOnPressElsewhere, noDataNoteElement, OTHER_COUNTRIES_COLOR } from "./chart-common.js";
+import { ANIMATION, BAR_AXIS_MIDDLE, BAR_AXIS_SIDES, COLORS, FOREGROUND, SIDE_ARROW_SPACE, SIDE_ARROW_WIDTH, SIDE_NAME_SPACE, hideTooltipOnPressElsewhere, noDataNoteElement, OTHER_COUNTRIES_COLOR } from "./chart-common.js";
 import { ordinal, percentagePoints } from "./formats.js";
 import { arrowIcon } from "./icons.js";
 
@@ -62,6 +62,10 @@ const AXIS_STEP = 0.05;
 // other grid line is labeled, every 10 points, so the labels don't crowd, as
 // with conflict deaths' ±40.
 const LABEL_EVERY_GRID_LINE_UP_TO = 0.25;
+
+// The least room between the dashed line's name and the grid labels beside it,
+// which are left out where there's less.
+const MIDDLE_LABEL_SPACE = 20;
 
 const roundUp = (number, step) => Math.ceil(number / step) * step;
 
@@ -146,7 +150,8 @@ export function drawGapChart({ overCovered, underCovered, benchmarkDisplaySettin
         y: { display: false },
       },
       plugins: {
-        // In the page instead, above the scrolling box. See drawLegend.
+        // None: Israel's and the comparison country's names are in their
+        // colors beside their bars.
         legend: { display: false },
         tooltip: {
           position: "barStart",
@@ -175,17 +180,6 @@ export function drawGapChart({ overCovered, underCovered, benchmarkDisplaySettin
     ],
   });
   hideTooltipOnPressElsewhere(gapChart);
-
-  // The side headings, either side of the line, each with an arrow pointing
-  // the way its bars go.
-  document.getElementById("gap-chart-under-side").prepend(arrowIcon("left"));
-  document.getElementById("gap-chart-over-side").append(arrowIcon("right"));
-
-  drawLegend(document.getElementById("gap-chart-legend"), [
-    { label: "Other countries", color: OTHER_COUNTRIES_COLOR },
-    { label: comparison.name, color: COLORS.comparison },
-    { label: focus.name, color: COLORS.focus },
-  ]);
 
   const scrollArea = document.getElementById("gap-chart-scroll");
   fadeEdgesWhileScrolling(scrollArea, gapChart);
@@ -401,8 +395,10 @@ function textColumns(countries) {
 }
 
 // A Chart.js plugin labeling the grid lines in `labelsRow`, an element above the
-// scrolling box, after each layout: "−10 −5 0 +5 +10", each label over its
-// line, signed like the bars' gaps.
+// scrolling box, after each layout: "−15 −10 ← Under  Expected coverage
+// Over → +10 +15", each grid label over its line, signed like the bars' gaps,
+// and the dashed line and its sides named over the middle. The grid labels
+// those would run into are left out.
 function axisLabels(labelsRow, axisMax) {
   const labelStep = axisMax > LABEL_EVERY_GRID_LINE_UP_TO ? 2 * AXIS_STEP : AXIS_STEP;
   return {
@@ -413,11 +409,37 @@ function axisLabels(labelsRow, axisMax) {
       const labelElements = [];
       // In whole steps, so floating-point sums don't drift off the lines.
       const stepCount = Math.round(axisMax / labelStep);
+      const lineX = chart.scales.x.getPixelForValue(0);
+      // "← Under  Expected coverage  Over →" over the line, the sides' words
+      // reaching out from the middle's.
+      const middleHalf = textWidthIn(labelsRow, BAR_AXIS_MIDDLE) / 2;
+      const sideWidth = side => SIDE_ARROW_WIDTH + SIDE_ARROW_SPACE + textWidthIn(labelsRow, BAR_AXIS_SIDES[side]);
+      const middleReach = middleHalf + SIDE_NAME_SPACE + Math.max(sideWidth("under"), sideWidth("over")) + MIDDLE_LABEL_SPACE;
+      const middleElement = document.createElement("span");
+      middleElement.className = "middle";
+      middleElement.textContent = BAR_AXIS_MIDDLE;
+      middleElement.style.left = `${canvasOffset + lineX}px`;
+      labelElements.push(middleElement);
+      for (const side of ["under", "over"]) {
+        const sideElement = document.createElement("span");
+        sideElement.className = `side ${side}`;
+        const arrow = arrowIcon(side === "under" ? "left" : "right");
+        if (side === "under") sideElement.append(arrow, BAR_AXIS_SIDES[side]);
+        else sideElement.append(BAR_AXIS_SIDES[side], arrow);
+        const edge = side === "under" ? lineX - middleHalf - SIDE_NAME_SPACE : lineX + middleHalf + SIDE_NAME_SPACE;
+        sideElement.style.left = `${canvasOffset + edge}px`;
+        labelElements.push(sideElement);
+      }
       for (let step = -stepCount; step <= stepCount; step++) {
+        if (step === 0) continue;
         const value = step * labelStep;
+        const x = chart.scales.x.getPixelForValue(value);
+        const text = axisLabel(value);
+        // Left out where the words over the line would run into it.
+        if (Math.abs(x - lineX) - textWidthIn(labelsRow, text) / 2 < middleReach) continue;
         const labelElement = document.createElement("span");
-        labelElement.textContent = axisLabel(value);
-        labelElement.style.left = `${canvasOffset + chart.scales.x.getPixelForValue(value)}px`;
+        labelElement.textContent = text;
+        labelElement.style.left = `${canvasOffset + x}px`;
         labelElements.push(labelElement);
       }
       labelsRow.replaceChildren(...labelElements);

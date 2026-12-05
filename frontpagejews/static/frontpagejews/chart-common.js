@@ -16,6 +16,15 @@ export const OTHER_COUNTRIES_COLOR = "#a8a29e99";
 // A short rise from the axis: shows the charts being built without the full
 // second of the default.
 export const ANIMATION = { duration: 500, easing: "easeOutCubic" };
+// The gap chart's axis row names its middle, the dashed line where coverage
+// matches the benchmark, and the two sides of it: "← Under  Expected coverage
+// Over →", each side's arrow (icons.js) pointing out to it, this far from its
+// word and from the middle.
+export const BAR_AXIS_MIDDLE = "Expected coverage";
+export const BAR_AXIS_SIDES = { under: "Under", over: "Over" };
+export const SIDE_ARROW_WIDTH = 11;
+export const SIDE_ARROW_SPACE = 4;
+export const SIDE_NAME_SPACE = 16;
 
 // The page's font rather than Chart.js's Helvetica, so the ticks, tooltips and
 // notes on the canvas match the HTML legend and captions around them.
