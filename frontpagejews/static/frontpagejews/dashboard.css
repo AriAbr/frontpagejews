@@ -271,7 +271,7 @@ a.definition:hover { text-decoration-style: solid; }
    below the controls, so it's in view even on a phone. The space is held for
    everything the script fills in: the headline (two lines on a laptop, four
    narrower, where the shares go under each country, and more where those
-   wrap on a phone), the charts, the scatter's legend and axis
+   wrap on a phone), the charts, the scatter's axis
    title, and on a phone, where the scatter is wider than the screen, its
    offscreen badges. */
 #charts.loading .headline { position: relative; min-height: 64px; }
@@ -279,7 +279,7 @@ a.definition:hover { text-decoration-style: solid; }
 /* Their headings and descriptions too, but hidden: half filled in, they read
    "Israel vs : coverage vs , last 12 months". */
 #charts.loading > h2, #charts.loading > p, #charts.loading .chart-title-row h2, #charts.loading .chart-note { visibility: hidden; }
-#charts.loading .legend, #charts.loading .axis-title { min-height: 1lh; }
+#charts.loading .axis-title { min-height: 1lh; }
 @media (max-width: 699px) {
   #charts.loading .headline { min-height: 176px; }
   #charts.loading .offscreen-badges { min-height: 22px; }
@@ -327,8 +327,7 @@ h2 { font-size: 1.1rem; margin: 40px 0 4px; }
 .scroll.fade-right { --fade-right: 16px; }
 .scroll-content { width: max-content; }
 .chart.wide { height: 460px; }
-.legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin: 12px 0 4px; font-size: 0.8rem; color: var(--muted); }
-/* A country's color, in the legend and the badges. */
+/* A country's color, in the scatter's badges. */
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
 /* As wide as what's in view, and stuck there: it stays centered under the
    visible part of the plot. */

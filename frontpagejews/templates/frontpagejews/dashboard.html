@@ -191,10 +191,11 @@
             <div class="gap-chart-modes" role="group" aria-label="Gap shown as">
               <button type="button" id="gap-chart-mode-multiple" aria-pressed="true">Gap by multiple</button>
               <button type="button" id="gap-chart-mode-points" aria-pressed="false">Gap by % points</button>
+              <button type="button" id="gap-chart-mode-scatter" aria-pressed="false">Scatter plot</button>
             </div>
           </div>
         </div>
-        {# The two views, one shown, each drawn by gap-chart.js; a hidden one keeps its size (see dashboard.css). #}
+        {# The three views, one shown, the bar views drawn by gap-chart.js and the scatter by scatter.js; a hidden one keeps its size (see dashboard.css). #}
         <div class="gap-chart-views">
           <div class="gap-chart-view" id="gap-chart-multiple">
             {# The grid lines' labels, and over the dashed line its name and its two sides', placed by the script, outside the scrolling box so they stay in view. #}
@@ -224,37 +225,27 @@
             {# The countries the chart leaves out, filled by the script, in the empty corner under the side with fewer rows, or under the chart where there's no such corner. #}
             <p class="chart-note"></p>
           </div>
-        </div>
-        <h2>
-          Every country, <span class="period">last 12 months</span>
-        </h2>
-        <p>
-          Each country's <a class="definition" href="#share-of-coverage">share of coverage</a>
-          against its <span class="benchmark-noun benchmark-definition"></span>.
-          <br />
-          Dashed line is what the benchmark would predict. Countries above it are "over-covered",
-          countries below it are "under-covered".
-        </p>
-        {# The script fills this, outside the scrolling area so it stays in view. #}
-        <div class="legend" id="scatter-legend"></div>
-        {# Badges for the countries scrolled out of view, lined up with the plot's edges. #}
-        <div class="scatter-row">
-          <div class="offscreen-spacer" id="scatter-offscreen-spacer"></div>
-          <div class="offscreen-badges" id="scatter-offscreen">
-            <span class="badge" id="scatter-offscreen-left"></span>
-            <span class="badge" id="scatter-offscreen-right"></span>
-          </div>
-        </div>
-        <div class="scatter-row">
-          {# The y-axis, copied here by the script, beside the scrolling plot rather than in it. #}
-          <canvas class="pinned-axis" id="scatter-y-axis" aria-hidden="true"></canvas>
-          <div class="scroll" id="scatter-scroll">
-            <div class="scroll-content">
-              <div class="chart wide" id="scatter-wrap">
-                <canvas id="scatter"></canvas>
+          <div class="gap-chart-view" id="gap-chart-scatter" hidden>
+            {# Badges for the countries scrolled out of view, lined up with the plot's edges. #}
+            <div class="scatter-row">
+              <div class="offscreen-spacer" id="scatter-offscreen-spacer"></div>
+              <div class="offscreen-badges" id="scatter-offscreen">
+                <span class="badge" id="scatter-offscreen-left"></span>
+                <span class="badge" id="scatter-offscreen-right"></span>
               </div>
-              {# The x-axis title, filled by the script and kept in view while the chart scrolls. #}
-              <p class="axis-title" id="scatter-x-title"></p>
+            </div>
+            <div class="scatter-row">
+              {# The y-axis, copied here by the script, beside the scrolling plot rather than in it. #}
+              <canvas class="pinned-axis" id="scatter-y-axis" aria-hidden="true"></canvas>
+              <div class="scroll" id="scatter-scroll">
+                <div class="scroll-content">
+                  <div class="chart wide" id="scatter-wrap">
+                    <canvas id="scatter"></canvas>
+                  </div>
+                  {# The x-axis title, filled by the script and kept in view while the chart scrolls. #}
+                  <p class="axis-title" id="scatter-x-title"></p>
+                </div>
+              </div>
             </div>
           </div>
         </div>

@@ -16,11 +16,15 @@ export const OTHER_COUNTRIES_COLOR = "#a8a29e99";
 // A short rise from the axis: shows the charts being built without the full
 // second of the default.
 export const ANIMATION = { duration: 500, easing: "easeOutCubic" };
-// The gap chart's axis row names its middle, the dashed line where coverage
-// matches the benchmark, and the two sides of it: "← Under  Expected coverage
-// Over →", each side's arrow (icons.js) pointing out to it, this far from its
-// word and from the middle.
-export const BAR_AXIS_MIDDLE = "Expected coverage";
+// Names the dashed line where coverage matches the benchmark, on every view
+// of the gap chart: in the axis row over it in the bar views, along it on the
+// scatter.
+export const EXPECTED_LINE_LABEL = "Expected coverage";
+// The bar views' axis row names their middle, that line, and the two sides of
+// it: "← Under  Expected coverage  Over →", each side's arrow (icons.js)
+// pointing out to it, this far from its word and from the middle. The
+// scatter names its sides the same way.
+export const BAR_AXIS_MIDDLE = EXPECTED_LINE_LABEL;
 export const BAR_AXIS_SIDES = { under: "Under", over: "Over" };
 export const SIDE_ARROW_WIDTH = 11;
 export const SIDE_ARROW_SPACE = 4;
@@ -56,6 +60,9 @@ const BAR_START_GAP = 10;
 // The caret stays this far inside the tooltip's top and bottom, clear of the
 // rounded corners.
 const CARET_INSET = 10;
+// How long the tooltip takes to fade in or glide to the next point, as in
+// dashboard.css (.chart-tooltip), for whatever changes with it on hover.
+export const TOOLTIP_TRANSITION_MS = 150;
 
 let tooltipElement;
 
@@ -161,13 +168,23 @@ function drawTooltip({ chart, tooltip }) {
   // A chart whose tooltip sets `withoutAnimation` (the gap chart, whose line
   // from the hovered name to its bar is drawn on the canvas, at once) has it
   // appear, move and disappear at once too, so it stays with the line.
+  //
+  // A chart whose tooltip sets `clearOfAt` (the scatter, whose dots can have
+  // names beside them) says, given the hovered item, which side to keep the
+  // tooltip off ({side}) and how far from the point to keep it ({gap}), so it
+  // doesn't cover the dot's name.
   const canvas = chart.canvas.getBoundingClientRect();
   const atTopBesideDay = tooltip.options.atTopBesideDay;
   const pointX = canvas.left + tooltip.caretX;
   const pointY = canvas.top + (atTopBesideDay ? chart.chartArea.top : tooltip.caretY);
+  // From the chart's own options, not the tooltip's: Chart.js would call
+  // these functions itself, taking them for scriptable options.
+  const { aboveOrBelowAt, clearOfAt } = chart.config.options.plugins.tooltip;
+  const clearOf = clearOfAt?.(tooltip.dataPoints[0]) ?? {};
   let gap = POINT_GAP;
   if (atTopBesideDay) gap = DAY_LINE_GAP;
   else if (tooltip.options.awayFromBar) gap = BAR_START_GAP;
+  if (clearOf.gap) gap = Math.max(gap, clearOf.gap);
   // Its width set in whole pixels, so an edge placed on a whole pixel keeps
   // the text sharp; cleared first, to measure the new text.
   tooltipElement.style.width = "";
@@ -192,6 +209,9 @@ function drawTooltip({ chart, tooltip }) {
   if (tooltip.options.awayFromBar) {
     toRight = !barGoesRight;
     fitsBeside = toRight ? fitsRight : fitsLeft;
+  } else if (clearOf.side) {
+    toRight = clearOf.side === "left";
+    fitsBeside = toRight ? fitsRight : fitsLeft;
   }
   let side;
   let left;
@@ -203,9 +223,6 @@ function drawTooltip({ chart, tooltip }) {
     const caretY = Math.min(Math.max(CARET_INSET, pointY - top), height - CARET_INSET);
     tooltipElement.style.setProperty("--caret-y", `${caretY}px`);
   } else {
-    // From the chart's own options, not the tooltip's: Chart.js would call
-    // the function itself, taking it for a scriptable option.
-    const { aboveOrBelowAt } = chart.config.options.plugins.tooltip;
     const pointAboveOrBelowX = aboveOrBelowAt ? canvas.left + aboveOrBelowAt(tooltip.dataPoints[0]) : pointX;
     side = pointY - POINT_GAP - height >= windowTop + TOOLTIP_GAP ? "above" : "below";
     top = Math.round(side === "above" ? pointY - POINT_GAP - height : pointY + POINT_GAP);
@@ -253,20 +270,6 @@ export function hideTooltipOnPressElsewhere(chart) {
     chart.tooltip.setActiveElements([], { x: 0, y: 0 });
     chart.update();
   });
-}
-
-// A chart's legend, as a row of colored dots and labels in the page, above
-// the chart: outside the scatter's and the gap chart's scrolling areas, so it
-// stays in view.
-export function drawLegend(legend, items) {
-  for (const { label, color } of items) {
-    const item = document.createElement("span");
-    const dot = document.createElement("span");
-    dot.className = "dot";
-    dot.style.background = color;
-    item.append(dot, label);
-    legend.append(item);
-  }
 }
 
 // Room between a note's explanation and the window's edge, as for tooltips.
