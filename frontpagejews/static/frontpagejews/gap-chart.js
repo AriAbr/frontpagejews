@@ -17,6 +17,7 @@
 // the text reads over them and their length still shows.
 import { ANIMATION, BAR_AXIS_MIDDLE, BAR_AXIS_SIDES, COLORS, FOREGROUND, SIDE_ARROW_SPACE, SIDE_ARROW_WIDTH, SIDE_NAME_SPACE, hideTooltipOnPressElsewhere, noDataNoteElement, OTHER_COUNTRIES_COLOR } from "./chart-common.js";
 import { SMALL_SHARE } from "./chart-data.js";
+import { untilNextDrawing } from "./drawing.js";
 import { ordinal, percentagePoints } from "./formats.js";
 import { arrowIcon } from "./icons.js";
 
@@ -564,7 +565,9 @@ function fadeEdgesWhileScrolling(scrollArea, chart) {
   };
   onScroll();
   scrollArea.addEventListener("scroll", onScroll, { passive: true });
-  new ResizeObserver(onScroll).observe(chart.canvas);
+  const resizeObserver = new ResizeObserver(onScroll);
+  resizeObserver.observe(chart.canvas);
+  untilNextDrawing(() => resizeObserver.disconnect());
 }
 
 // A Chart.js plugin sizing the columns of gaps and names, before each layout

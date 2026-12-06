@@ -1,9 +1,10 @@
 // The comparison-country picker, the benchmark choice, the outlet checkboxes
 // and the period.
 //
-// All work by reloading the page with new query-string choices: each country
-// is a link, choosing a benchmark goes to its own URL, the outlets are a GET
-// form, and picking a year goes to its URL.
+// Each choice is a new query string: each country is a link, choosing a
+// benchmark goes to its own URL, the outlets are a GET form, and picking a
+// year goes to its URL. The page follows them without reloading, drawing
+// itself again in place (see page.js).
 //
 // Each choice is counted in Google Analytics on the way, as comparison_change,
 // benchmark_change, outlets_change or period_change, with what was chosen.
@@ -12,20 +13,23 @@ import { BENCHMARK_DISPLAY_SETTINGS } from "./benchmark-display-settings.js";
 import { groupCode } from "./chart-data.js";
 import { choicesQuery, countryMatches, GAP_CHART_VIEWS, neighboringPeriods, withView } from "./choices.js";
 import { describeOutlets, describePeriod } from "./formats.js";
+import { drawingSignal } from "./drawing.js";
 import { arrowIcon } from "./icons.js";
 
 // years: every past year there's data for, "YYYY", oldest first. year: the
 // one shown, or null for the last 12 months.
 // view: the gap chart's view shown, carried along by every control.
+// choose: called with the outlets form's query string when it changes, as
+// the page follows it in place rather than the form being sent.
 //
 // Returns showViewInLinks, for when the visitor switches the view: every
 // control's link, and the outlets form, then carries the new one.
-export function setUpControls({ choices, comparison, suggestion, selectedOutlets, benchmark, years, year, view }) {
+export function setUpControls({ choices, comparison, suggestion, selectedOutlets, benchmark, years, year, view, choose }) {
   // What's shown, for each control to change one part of.
   const chosen = { selectedOutlets, comparisonCountries: comparison.members.map(member => member.code), benchmark, year, view };
   setUpCountryControl({ choices, comparison, suggestion, chosen });
   setUpBenchmarkControl(chosen);
-  setUpOutletControl(chosen);
+  setUpOutletControl(chosen, choose);
   setUpPeriodControl({ years, chosen });
   return { showViewInLinks };
 }
@@ -274,7 +278,7 @@ function setUpBenchmarkControl(chosen) {
   // Closes when a click or focus lands anywhere else.
   document.addEventListener("click", event => {
     if (!dropdown.contains(event.target)) close();
-  });
+  }, { signal: drawingSignal() });
   dropdown.addEventListener("focusout", event => {
     if (!dropdown.contains(event.relatedTarget)) close();
   });
@@ -285,7 +289,7 @@ function setUpBenchmarkControl(chosen) {
 // outlets ticked have changed. The form carries the comparison, benchmark,
 // year and the gap chart's view along, and starts with the chosen outlets
 // ticked.
-function setUpOutletControl({ selectedOutlets, comparisonCountries, benchmark, year, view }) {
+function setUpOutletControl({ selectedOutlets, comparisonCountries, benchmark, year, view }, choose) {
   const form = document.getElementById("outlet-form");
   form.elements.vs.value = groupCode(comparisonCountries);
   form.elements.by.value = benchmark;
@@ -316,7 +320,8 @@ function setUpOutletControl({ selectedOutlets, comparisonCountries, benchmark, y
     const changed = ticked.length !== selectedOutlets.length || ticked.some(outlet => !selectedOutlets.includes(outlet));
     if (!changed) return;
     track("outlets_change", { outlets: ticked.join(",") });
-    form.submit();
+    // The fields left out (disabled) aren't in the form's data.
+    choose(`?${new URLSearchParams(new FormData(form))}`);
   };
 
   describeTicked();
@@ -325,7 +330,7 @@ function setUpOutletControl({ selectedOutlets, comparisonCountries, benchmark, y
   dropdown.addEventListener("keydown", event => {
     if (event.key === "Escape") { close(); toggle.focus(); }
   });
-  document.addEventListener("click", event => { if (!dropdown.contains(event.target)) close(); });
+  document.addEventListener("click", event => { if (!dropdown.contains(event.target)) close(); }, { signal: drawingSignal() });
   // Unticking every outlet would mean "all", so keep at least one.
   form.addEventListener("change", event => {
     if (!tickedOutlets().length) event.target.checked = true;
@@ -384,7 +389,7 @@ function setUpPeriodControl({ years, chosen }) {
   // Closes when a click or focus lands anywhere else.
   document.addEventListener("click", event => {
     if (!dropdown.contains(event.target)) close();
-  });
+  }, { signal: drawingSignal() });
   dropdown.addEventListener("focusout", event => {
     if (event.relatedTarget && !dropdown.contains(event.relatedTarget)) close();
   });

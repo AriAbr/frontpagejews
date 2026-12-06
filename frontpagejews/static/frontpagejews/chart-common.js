@@ -1,5 +1,6 @@
 // What both charts need to agree on. Importing this also sets Chart.js's
 // default font, text and grid colors, and tooltip, at the bottom.
+import { drawingSignal } from "./drawing.js";
 
 const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name);
 export const BACKGROUND = cssVar("--bg");
@@ -74,10 +75,7 @@ function drawTooltip({ chart, tooltip }) {
     document.body.append(tooltipElement);
   }
   if (tooltip.opacity === 0) {
-    tooltipElement.classList.remove("shown");
-    // With no fade, there's no transitionend to wait for.
-    const withoutFade = tooltipElement.classList.contains("without-animation") || matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (withoutFade) parkTooltip();
+    hideTooltip();
     return;
   }
 
@@ -251,6 +249,15 @@ function drawTooltip({ chart, tooltip }) {
   tooltipElement.style.transform = `translate(${pageX}px, ${pageY}px) translateX(${shift})`;
 }
 
+// Fades the tooltip out, or hides it at once where it doesn't animate.
+export function hideTooltip() {
+  if (!tooltipElement) return;
+  tooltipElement.classList.remove("shown");
+  // With no fade, there's no transitionend to wait for.
+  const withoutFade = tooltipElement.classList.contains("without-animation") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (withoutFade) parkTooltip();
+}
+
 // Once faded out, back to the page's top left corner. Left where it was, near
 // the right edge, it would widen the page once the window narrowed, since it
 // is in the body but not clipped by it.
@@ -264,12 +271,16 @@ function parkTooltip() {
 // sends that only after a tap on the canvas, not a drag, which it takes for a
 // scroll: so a tooltip opened by dragging across the chart would stay open.
 export function hideTooltipOnPressElsewhere(chart) {
-  document.addEventListener("pointerdown", event => {
-    if (event.target === chart.canvas || chart.getActiveElements().length === 0) return;
-    chart.setActiveElements([]);
-    chart.tooltip.setActiveElements([], { x: 0, y: 0 });
-    chart.update();
-  });
+  document.addEventListener(
+    "pointerdown",
+    event => {
+      if (event.target === chart.canvas || chart.getActiveElements().length === 0) return;
+      chart.setActiveElements([]);
+      chart.tooltip.setActiveElements([], { x: 0, y: 0 });
+      chart.update();
+    },
+    { signal: drawingSignal() },
+  );
 }
 
 // Room between a note's explanation and the window's edge, as for tooltips.
