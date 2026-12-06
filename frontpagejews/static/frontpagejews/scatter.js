@@ -1,10 +1,14 @@
 // Every country's share of mentions against its figure for the chosen
 // benchmark, with a dashed line where its shares of the two are equal.
 //
-// Linear axes, drawn to scale: rather than breaking or bending an axis, the
-// chart is made as wide as it needs to be for the dashed line to sit at 45
-// degrees, and scrolls sideways. Most countries sit near the origin, because a
-// few countries are huge and most are small.
+// Linear axes, drawn to scale, the same size for every period and benchmark:
+// as wide as the page's column (or MIN_CHART_WIDTH, scrolling sideways on a
+// phone) and as tall as the CSS makes it. Both axes are on the same scale, a
+// share per pixel, so the dashed line sits at 45 degrees: each runs as far as
+// its countries need, or its usual end, and then whichever has room to spare
+// runs on further, rather than the chart changing size (see fitAxes). Most
+// countries sit near the origin, because a few countries are huge and most are
+// small.
 import { SMALL_SHARE } from "./chart-data.js";
 import { ANIMATION, BACKGROUND, BAR_AXIS_SIDES, COLORS, EXPECTED_LINE_LABEL, FOREGROUND, hideTooltipOnPressElsewhere, noDataNoteElement, OTHER_COUNTRIES_COLOR, TOOLTIP_TRANSITION_MS } from "./chart-common.js";
 import { multiple, percent } from "./formats.js";
@@ -12,12 +16,11 @@ import { arrowIcon } from "./icons.js";
 
 // Rounded up to this, so the coverage axis ends on a round number.
 const COVERAGE_AXIS_STEP = 0.01;
-// The axes for a period without data, which has no shares to size them by: a
-// usual range, so the empty chart shows what would be there. The benchmark's
-// is a share of its world total, and the chart's width keeps the dashed line
-// at 45 degrees as always.
-const WITHOUT_DATA_COVERAGE_AXIS_MAX = 0.1;
-const WITHOUT_DATA_BENCHMARK_AXIS_SHARE = 0.15;
+// As far as the coverage axis always reaches: just past the largest share of
+// coverage of any period since 2015 (Russia, 12.7%, 2022), so the scale stays
+// the same from one period to the next. With each benchmark's
+// scatterShareMax, a period without data gets the same axes too.
+const COVERAGE_AXIS_USUAL_MAX = 0.13;
 
 // The countries' names beside their dots: in the labels' font, with a ring
 // of the page's background around each letter, so a name reads over the grid
@@ -71,6 +74,18 @@ const LINE_LABEL_BELOW_SIDES = 14;
 // so the three read as a group but not as one label.
 const EXPECTED_ROOM = 12;
 
+// The chart's least width, for a phone, where it scrolls sideways.
+const MIN_CHART_WIDTH = 600;
+// How many times fitAxes lays the chart out, at most, for its plot to settle.
+const FIT_ATTEMPTS = 4;
+// The grid's lines at least this far apart, its steps growing by one of
+// these where they'd be closer; and the benchmark axis's labels on every
+// line, or every this many, so they're at least this far apart.
+const MIN_GRID_SPACING = 28;
+const GRID_GROWTH_CHOICES = [1, 2, 5, 10, 20, 50];
+const LABEL_EVERY_CHOICES = [1, 2, 4, 5, 10, 20, 40, 50, 100];
+const MIN_LABEL_SPACING = 56;
+
 // The sides' labels: the height of each of their lines, in GUIDE_FONT_SIZE;
 // their arrows' size and the space beside them (see icons.js), smaller than
 // the bar views' headings', to suit the text; and their least distance from
@@ -103,17 +118,20 @@ const tickPercent = fraction => `${Math.round(fraction * 100)}%`;
 // chart is drawn without dots, so it's clear what would be there, and the
 // plot is shaded with the line chart's "No data ⓘ" note over it.
 export function drawScatter({ points, benchmarkTotal, benchmarkDisplaySettings, period, focus, comparison, noDataExplanation }) {
-  const coverageAxisMax = noDataExplanation
-    ? WITHOUT_DATA_COVERAGE_AXIS_MAX
-    : roundUp(Math.max(COVERAGE_AXIS_STEP, ...points.map(p => p.mentionsPercentage)), COVERAGE_AXIS_STEP);
-  // The benchmark's usual end, or past it to the next grid line where a
-  // country's figure is larger (Ethiopia's deaths in the Tigray war). The
-  // chart's width keeps the dashed line at 45 degrees, so the scale stays the
-  // same: the chart just runs further to the right.
-  const largestFigure = Math.max(...points.map(p => p.benchmarkFigure));
-  const benchmarkAxisMax = noDataExplanation
-    ? roundUp(WITHOUT_DATA_BENCHMARK_AXIS_SHARE * benchmarkTotal, benchmarkDisplaySettings.axisStep)
-    : Math.max(benchmarkDisplaySettings.axisMax, roundUp(largestFigure, benchmarkDisplaySettings.axisStep));
+  // How far each axis must reach, as a share: as far as any period's
+  // countries have reached, so the scale stays the same from one period to
+  // the next, and further only for a period that breaks the record. fitAxes
+  // then runs one of them further, for the dashed line to sit at 45 degrees.
+  const coverageNeeded = Math.max(COVERAGE_AXIS_USUAL_MAX, ...points.map(p => p.mentionsPercentage));
+  const largestFigure = Math.max(0, ...points.map(p => p.benchmarkFigure));
+  const benchmarkNeeded = Math.max(benchmarkDisplaySettings.scatterShareMax, largestFigure / benchmarkTotal);
+  // Until fitAxes sets them, once the chart's laid out.
+  const coverageAxisMax = roundUp(coverageNeeded, COVERAGE_AXIS_STEP);
+  const benchmarkAxisMax = benchmarkNeeded * benchmarkTotal;
+  // The grid lines' steps, and how many of the benchmark axis's lines are
+  // labeled (every this many), so neither crowds: set by fitAxes, from the
+  // axes' scale.
+  const grid = { benchmarkStep: benchmarkDisplaySettings.axisStep, coverageStep: COVERAGE_AXIS_STEP, labelEvery: 1 };
 
   // One group of dots. Each dot keeps its whole point, so the tooltip and
   // clicks can use its name and code; `parsing` says which fields to plot.
@@ -147,6 +165,13 @@ export function drawScatter({ points, benchmarkTotal, benchmarkDisplaySettings, 
   // whenever the scrolling area changes size, and on every scroll.
   const scrollArea = document.getElementById("scatter-scroll");
   const showOffscreen = chart => drawOffscreen(chart, scrollArea, points, colorOf);
+
+  // The chart's width: the column's, or on a phone, enough to read it by,
+  // scrolling sideways. Set before the chart's drawn, so it's laid out at
+  // that size from the start, for fitAxes to measure.
+  const columnWidth = document.getElementById("gap-chart-scatter").clientWidth;
+  const chartWidth = Math.max(columnWidth, MIN_CHART_WIDTH);
+  document.getElementById("scatter-wrap").style.width = `${chartWidth}px`;
 
   const names = countryNames(colorOf);
   const scatter = new Chart(document.getElementById("scatter"), {
@@ -199,13 +224,21 @@ export function drawScatter({ points, benchmarkTotal, benchmarkDisplaySettings, 
           min: 0,
           max: benchmarkAxisMax,
           ticks: {
-            stepSize: benchmarkDisplaySettings.axisStep,
+            stepSize: grid.benchmarkStep,
+            // Every step, level and none skipped: fitAxes spaces them out instead.
+            // Not at the axis's end, which falls between steps.
+            maxTicksLimit: Infinity,
+            includeBounds: false,
+            maxRotation: 0,
+            autoSkip: false,
             callback: value => {
               // No zero: the pinned y-axis covers it, and the y-axis's "0%" marks the origin.
               if (value === 0) return "";
-              const labelStep = benchmarkDisplaySettings.labelStep;
-              if (labelStep && value % labelStep !== 0) return "";
-              return benchmarkDisplaySettings.format(value);
+              const stepsIn = Math.round(value / grid.benchmarkStep);
+              if (stepsIn % grid.labelEvery !== 0) return "";
+              // The step's own figure: Chart.js's can be a hair under it
+              // (599,999,999.99), which would read "590M".
+              return benchmarkDisplaySettings.format(stepsIn * grid.benchmarkStep);
             },
           },
         },
@@ -214,7 +247,7 @@ export function drawScatter({ points, benchmarkTotal, benchmarkDisplaySettings, 
           min: 0,
           max: coverageAxisMax,
           title: { display: true, text: `Share of coverage, ${period}` },
-          ticks: { stepSize: COVERAGE_AXIS_STEP, callback: tickPercent },
+          ticks: { stepSize: grid.coverageStep, maxTicksLimit: Infinity, callback: tickPercent },
         },
       },
       plugins: {
@@ -261,28 +294,63 @@ export function drawScatter({ points, benchmarkTotal, benchmarkDisplaySettings, 
   // centered in view.
   document.getElementById("scatter-x-title").textContent = benchmarkDisplaySettings.label;
 
-  // Widen the chart until the dashed line sits at 45 degrees. That happens
-  // when the plot area's width-to-height ratio equals the line's rise over the
-  // whole benchmark axis, divided by the coverage axis. The axis labels take
-  // up fixed space around the plot area, so that is measured from
-  // what Chart.js actually laid out and added back on.
-  const area = scatter.chartArea;
-  const plotHeight = area.bottom - area.top;
-  const aroundPlot = scatter.width - (area.right - area.left);
-  const plotWidth = plotHeight * ((slope * benchmarkAxisMax) / coverageAxisMax);
-  const chartWidth = Math.round(plotWidth + aroundPlot);
-  document.getElementById("scatter-wrap").style.width = `${chartWidth}px`;
+  fitAxes(scatter, { coverageNeeded, benchmarkNeeded, benchmarkTotal, benchmarkDisplaySettings, grid });
   // The scrolling area shows the chart without its y-axis, which is beside it.
   document.getElementById("scatter-scroll").style.width = `${chartWidth - axisWidth(scatter)}px`;
   // And the badges above it, over the same span.
   document.getElementById("scatter-offscreen-spacer").style.width = `${axisWidth(scatter)}px`;
   document.getElementById("scatter-offscreen").style.width = `${chartWidth - axisWidth(scatter)}px`;
-  scatter.resize();
 
   // The scrolling area's width settles after the chart's layout (it grows when
   // the y-axis beside it shrinks to size), and changes with the window.
   new ResizeObserver(() => showOffscreen(scatter)).observe(scrollArea);
   scrollArea.addEventListener("scroll", () => showOffscreen(scatter), { passive: true });
+}
+
+// Sets both axes' ends so the dashed line sits at 45 degrees in the plot as
+// Chart.js has laid it out: the same share per pixel on both. The coverage
+// axis runs to a grid line, as far as `coverageNeeded`, or further where the
+// benchmark axis, at that scale, wouldn't reach `benchmarkNeeded` (both
+// shares); the benchmark axis then runs as far as the plot is wide.
+//
+// The grid's steps grow together on both axes (1%, 2%, 5%... of each
+// benchmark's total), so its cells stay square, where the scale would put
+// the lines closer than MIN_GRID_SPACING. Only every so many of the
+// benchmark axis's lines are labeled, so the labels are MIN_LABEL_SPACING
+// apart. All three go in `grid`, which the axes' options read.
+//
+// The axes' labels take room from the plot, and their widths change with
+// the ends, so it's laid out again until the plot keeps its size.
+function fitAxes(scatter, { coverageNeeded, benchmarkNeeded, benchmarkTotal, benchmarkDisplaySettings, grid }) {
+  for (let attempt = 0; attempt < FIT_ATTEMPTS; attempt++) {
+    const { left, right, top, bottom } = scatter.chartArea;
+    const plotWidth = right - left;
+    const plotHeight = bottom - top;
+    // The share per pixel the axes need, then the grid's step at that scale.
+    const sharePerPixel = Math.max(coverageNeeded / plotHeight, benchmarkNeeded / plotWidth);
+    const gridGrowth = GRID_GROWTH_CHOICES.find(growth => (COVERAGE_AXIS_STEP * growth) / sharePerPixel >= MIN_GRID_SPACING) ?? GRID_GROWTH_CHOICES.at(-1);
+    grid.coverageStep = COVERAGE_AXIS_STEP * gridGrowth;
+    grid.benchmarkStep = benchmarkDisplaySettings.axisStep * gridGrowth;
+    const coverageAxisMax = roundUp(sharePerPixel * plotHeight, grid.coverageStep);
+    const benchmarkAxisMax = ((coverageAxisMax * plotWidth) / plotHeight) * benchmarkTotal;
+    // Every grid line labeled where they're far enough apart, or else every
+    // second, fifth, tenth..., and never more often than the benchmark's
+    // labelStep allows.
+    const stepPixels = (plotWidth * grid.benchmarkStep) / benchmarkAxisMax;
+    const leastEvery = Math.max(1, Math.round((benchmarkDisplaySettings.labelStep ?? 0) / grid.benchmarkStep));
+    grid.labelEvery = LABEL_EVERY_CHOICES.find(choice => choice % leastEvery === 0 && choice * stepPixels >= MIN_LABEL_SPACING) ?? LABEL_EVERY_CHOICES.at(-1);
+    const { x, y } = scatter.options.scales;
+    const isFitted = Math.abs(x.max - benchmarkAxisMax) < 1e-9 * benchmarkAxisMax && y.max === coverageAxisMax && x.ticks.stepSize === grid.benchmarkStep;
+    if (isFitted) return;
+    x.max = benchmarkAxisMax;
+    y.max = coverageAxisMax;
+    x.ticks.stepSize = grid.benchmarkStep;
+    y.ticks.stepSize = grid.coverageStep;
+    // The dashed line, from the origin to where it leaves the plot.
+    const lineDataset = scatter.data.datasets.find(dataset => dataset.type === "line");
+    lineDataset.data[1] = { x: Math.min(benchmarkAxisMax, coverageAxisMax * benchmarkTotal), y: Math.min(coverageAxisMax, benchmarkAxisMax / benchmarkTotal) };
+    scatter.update("none");
+  }
 }
 
 // A Chart.js plugin shading the plot, as the line chart shades its days
