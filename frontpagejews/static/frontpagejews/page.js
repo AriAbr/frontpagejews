@@ -25,8 +25,9 @@ import { drawLineChart, explainDayRangeWithoutData } from "./line-chart.js";
 import { drawScatter } from "./scatter.js";
 import { drawSummaryBar } from "./summary-bar.js";
 
-// The rows of empty corner the gap chart's note needs to sit in it.
-const NOTE_ROWS = 2;
+// The gap chart's views, each a way of measuring the gap (GAP_MEASURES in
+// gap-chart.js), in the order of their buttons: the first shows at first.
+const GAP_CHART_VIEWS = ["multiple", "points"];
 
 const siteData = await fetchJson("data.json");
 // The charts are drawn once, onto canvases, so their text is in whatever font
@@ -118,32 +119,45 @@ if (data.days.length) {
     comparison,
     noDataExplanation,
   });
-  // Every country on the scatter, but on the gap chart only those big enough
-  // on either side to read.
+  // The gap chart's two views are both drawn now. The hidden one keeps its
+  // size (see .gap-chart-view in dashboard.css), so it lays itself out as
+  // it'll be shown, and switching between them draws nothing again. They
+  // show only the countries big enough on either side to read; the scatter
+  // shows every one.
   const { shown, everyoneElse } = withSmallCountriesTogether(measures, [focus.code, comparison.code]);
   const gapsBySide = coverageGapsBySide(shown);
-  drawGapChart({
-    ...gapsBySide,
-    everyoneElse,
-    benchmarkDisplaySettings: BENCHMARK_DISPLAY_SETTINGS[benchmark],
-    focus,
-    comparison,
-    noDataExplanation,
-  });
-  placeGapChartNote(gapsBySide);
+  for (const view of GAP_CHART_VIEWS) {
+    drawGapChart({
+      view,
+      ...gapsBySide,
+      everyoneElse,
+      benchmarkDisplaySettings: BENCHMARK_DISPLAY_SETTINGS[benchmark],
+      focus,
+      comparison,
+      noDataExplanation,
+    });
+  }
+  addGapChartModes();
 } else {
   document.getElementById("charts").hidden = true;
   document.getElementById("no-data").hidden = false;
 }
 
-// The gap chart's note on the countries it leaves out goes in the empty corner
-// under the side with fewer rows, where it has at least NOTE_ROWS rows of
-// room; or else under the chart.
-function placeGapChartNote({ overCovered, underCovered }) {
-  const note = document.getElementById("gap-chart-note");
-  const spareRows = Math.abs(overCovered.length - underCovered.length);
-  if (spareRows < NOTE_ROWS) return;
-  note.dataset.corner = underCovered.length < overCovered.length ? "left" : "right";
+// The gap chart's two views of the same shares, one shown at a time: how many
+// times its share each country's coverage is, or the difference in
+// percentage points. Both drawn with the page, so switching only shows one
+// and hides the other.
+function addGapChartModes() {
+  const show = shownView => {
+    for (const view of GAP_CHART_VIEWS) {
+      const isShown = view === shownView;
+      document.getElementById(`gap-chart-mode-${view}`).setAttribute("aria-pressed", String(isShown));
+      document.getElementById(`gap-chart-${view}`).hidden = !isShown;
+    }
+  };
+  for (const view of GAP_CHART_VIEWS) {
+    document.getElementById(`gap-chart-mode-${view}`).addEventListener("click", () => show(view));
+  }
 }
 
 // A dropped connection, as on a phone switching networks, gets a couple more
