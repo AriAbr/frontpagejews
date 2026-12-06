@@ -25,9 +25,11 @@ import { drawLineChart, explainDayRangeWithoutData } from "./line-chart.js";
 import { drawScatter } from "./scatter.js";
 import { drawSummaryBar } from "./summary-bar.js";
 
-// The gap chart's views, each a way of measuring the gap (GAP_MEASURES in
-// gap-chart.js), in the order of their buttons: the first shows at first.
-const GAP_CHART_VIEWS = ["multiple", "points"];
+// The gap chart's bar views, each a way of measuring the gap (GAP_MEASURES in
+// gap-chart.js), and all its views, in the order of their buttons: the first
+// shows at first.
+const BAR_VIEWS = ["multiple", "points"];
+const GAP_CHART_VIEWS = [...BAR_VIEWS, "scatter"];
 
 const siteData = await fetchJson("data.json");
 // The charts are drawn once, onto canvases, so their text is in whatever font
@@ -110,6 +112,9 @@ if (data.days.length) {
     : null;
   const noDataExplanation = periodHasData ? null : explainDayRangeWithoutData(rows, { firstDay: 0, lastDay: rows.length - 1 });
   drawHeadline({ measures, benchmarkDisplaySettings: BENCHMARK_DISPLAY_SETTINGS[benchmark], focus, comparison, focusMeasuresBeforeCombining });
+  // The gap chart's three views are all drawn now. A hidden one keeps its
+  // size (see .gap-chart-view in dashboard.css), so it lays itself out as
+  // it'll be shown, and switching between them draws nothing again.
   drawScatter({
     points: measures,
     benchmarkTotal: benchmarkTotal(data, benchmark),
@@ -119,14 +124,11 @@ if (data.days.length) {
     comparison,
     noDataExplanation,
   });
-  // The gap chart's two views are both drawn now. The hidden one keeps its
-  // size (see .gap-chart-view in dashboard.css), so it lays itself out as
-  // it'll be shown, and switching between them draws nothing again. They
-  // show only the countries big enough on either side to read; the scatter
-  // shows every one.
+  // The bar views show only the countries big enough on either side to
+  // read; the scatter shows every one.
   const { shown, everyoneElse } = withSmallCountriesTogether(measures, [focus.code, comparison.code]);
   const gapsBySide = coverageGapsBySide(shown);
-  for (const view of GAP_CHART_VIEWS) {
+  for (const view of BAR_VIEWS) {
     drawGapChart({
       view,
       ...gapsBySide,
@@ -143,10 +145,10 @@ if (data.days.length) {
   document.getElementById("no-data").hidden = false;
 }
 
-// The gap chart's two views of the same shares, one shown at a time: how many
-// times its share each country's coverage is, or the difference in
-// percentage points. Both drawn with the page, so switching only shows one
-// and hides the other.
+// The gap chart's three views of the same shares, one shown at a time: how
+// many times its share each country's coverage is, the difference in
+// percentage points, or every country on a scatter plot. All drawn with the
+// page, so switching only shows one and hides the others.
 function addGapChartModes() {
   const show = shownView => {
     for (const view of GAP_CHART_VIEWS) {
