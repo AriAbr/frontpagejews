@@ -278,7 +278,7 @@ a.definition:hover { text-decoration-style: solid; }
 @media (max-width: 1009px) { #charts.loading .headline { min-height: 111px; } }
 /* Their headings and descriptions too, but hidden: half filled in, they read
    "Israel vs : coverage vs , last 12 months". */
-#charts.loading > h2, #charts.loading > p, #charts.loading .chart-note { visibility: hidden; }
+#charts.loading > h2, #charts.loading > p, #charts.loading .chart-title-row h2, #charts.loading .chart-note { visibility: hidden; }
 #charts.loading .legend, #charts.loading .axis-title { min-height: 1lh; }
 @media (max-width: 699px) {
   #charts.loading .headline { min-height: 176px; }
@@ -291,10 +291,15 @@ a.definition:hover { text-decoration-style: solid; }
 /* The scatter gets its width from the script, so until then it fills the column. */
 #charts.loading .scroll, #charts.loading .scroll-content, #charts.loading .chart.wide { width: 100%; }
 h2 { font-size: 1.1rem; margin: 40px 0 4px; }
+/* A chart's title with its views beside it, on the right, or under it where
+   they don't fit. */
+.chart-title-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; margin: 40px 0 4px; }
+.chart-title-row h2 { margin: 0; }
+.chart-views { margin-left: auto; }
+@media (max-width: 699px) { .chart-views { margin-left: 0; } }
 /* What the gap chart leaves out: in the empty corner under the side with
-   fewer rows (data-corner, set by page.js), level with the chart's last row,
+   fewer rows (data-corner, set by gap-chart.js), level with the chart's last row,
    or else under the chart. */
-.gap-chart-body { position: relative; }
 .chart-note { margin: 6px 0 0; font-size: 0.8rem; color: var(--muted); }
 .chart-note[data-corner] { position: absolute; bottom: 0; margin: 0; }
 .chart-note[data-corner="left"] { left: 16px; }
@@ -363,6 +368,20 @@ h2 { font-size: 1.1rem; margin: 40px 0 4px; }
 .gap-chart-axis .side { display: inline-flex; align-items: center; gap: 4px; }
 .gap-chart-axis .side.under { transform: translateX(-100%); }
 .gap-chart-axis .side.over { transform: none; }
+/* The gap chart's views. A hidden one stays laid out at full width, unseen
+   and out of the way, rather than shrinking to nothing: a chart resized to
+   nothing lays itself out again, and animates back out when it's shown. */
+.gap-chart-views { position: relative; margin-top: 12px; }
+.gap-chart-view { position: relative; }
+.gap-chart-view[hidden] { display: block; visibility: hidden; position: absolute; top: 0; left: 0; right: 0; pointer-events: none; }
+/* The gap chart's switch between its views: plain text, the view shown
+   underlined and in the text color, so it reads as a choice without boxing
+   off part of the title row. */
+.gap-chart-modes { display: flex; gap: 14px; }
+.gap-chart-modes button { padding: 2px 0; border: none; border-bottom: 2px solid transparent; background: none; color: var(--muted);
+                          font: inherit; font-size: 0.85rem; cursor: pointer; }
+.gap-chart-modes button:hover { color: var(--fg); }
+.gap-chart-modes button[aria-pressed="true"] { color: var(--fg); border-bottom-color: var(--fg); }
 /* Under the gap chart's rows, centered: outlined, so it reads as a button
    rather than a caption. */
 .show-all { display: block; margin: 10px auto 0; padding: 4px 12px; border: 1px solid var(--border); border-radius: 6px; background: none;
@@ -399,12 +418,13 @@ h2 { font-size: 1.1rem; margin: 40px 0 4px; }
    the result's own sign under it, and a rule over the result. */
 .chart-tooltip .gap-equation { display: grid; grid-template-columns: repeat(4, auto); justify-content: start; align-items: baseline;
                                margin: 4px 0 6px; }
-.chart-tooltip .gap-equation .minus, .chart-tooltip .gap-equation .sign, .chart-tooltip .gap-equation .number, .chart-tooltip .gap-equation .unit { font-size: 1.2rem; line-height: 1.3; }
-.chart-tooltip .gap-equation .minus, .chart-tooltip .gap-equation .sign { grid-column: 1; margin-right: 6px; }
-.chart-tooltip .gap-equation .minus { grid-row: 1 / 3; align-self: center; color: var(--muted); }
+.chart-tooltip .gap-equation .operator, .chart-tooltip .gap-equation .sign, .chart-tooltip .gap-equation .number, .chart-tooltip .gap-equation .unit { font-size: 1.2rem; line-height: 1.3; }
+.chart-tooltip .gap-equation .operator, .chart-tooltip .gap-equation .sign { grid-column: 1; margin-right: 6px; }
+.chart-tooltip .gap-equation .operator { grid-row: 1 / 3; align-self: center; color: var(--muted); }
 .chart-tooltip .gap-equation .sign { font-weight: 600; }
 .chart-tooltip .gap-equation .number { grid-column: 2; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .chart-tooltip .gap-equation .unit { grid-column: 3; font-weight: 600; }
+.chart-tooltip .gap-equation .number.spans-unit { grid-column: 2 / 4; }
 /* The two shares in the page's muted text color, so only the result, the
    gap, stands out in the full one. */
 .chart-tooltip .gap-equation .number:not(.result), .chart-tooltip .gap-equation .unit:not(.result) { color: var(--muted); }

@@ -86,6 +86,8 @@ export const BENCHMARK_DISPLAY_SETTINGS = {
     share: "share of the world's conflict deaths",
     shortShare: "share of conflict deaths",
     describeShare: share => `${percent(share)} of the world's conflict deaths`,
+    // In place of the multiple, on the gap chart, for a country without any.
+    noneLabel: "no deaths",
     // Ukraine, 85K.
     axisMax: 100e3,
     // Ukraine, −37.3 points, June 2026.

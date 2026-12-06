@@ -182,31 +182,48 @@
       <div id="charts" class="loading">
         {# The script fills this with a line for each of the two countries. #}
         <div class="headline" id="headline"></div>
-        <h2>
-          Coverage vs <span class="benchmark-noun"></span>, <span class="period">last 12 months</span>
-        </h2>
-        <p>
-          The percentage-point gap between each country's
-          <span class="benchmark-short-share benchmark-definition"></span> and its
-          <a class="definition" href="#share-of-coverage">share of coverage</a>, largest first.
-        </p>
-        {# Holds the chart and its note, which page.js places in the chart's empty corner. #}
-        <div class="gap-chart-body">
-          {# The grid lines' labels, and over the dashed line its name and its two sides', placed by the script, outside the scrolling box so they stay in view. #}
-          <div class="gap-chart-axis" id="gap-chart-axis" aria-hidden="true"></div>
-          <div class="gap-chart-scroll" id="gap-chart-scroll">
-            {# Its height is set by the script, a row per country. #}
-            <div class="chart" id="gap-chart-wrap">
-              <canvas id="gap-chart"></canvas>
+        {# The title, and beside it on the right the chart's views, which page.js switches between. #}
+        <div class="chart-title-row">
+          <h2>
+            Coverage vs <span class="benchmark-noun"></span>, <span class="period">last 12 months</span>
+          </h2>
+          <div class="chart-views">
+            <div class="gap-chart-modes" role="group" aria-label="Gap shown as">
+              <button type="button" id="gap-chart-mode-multiple" aria-pressed="true">Gap by multiple</button>
+              <button type="button" id="gap-chart-mode-points" aria-pressed="false">Gap by % points</button>
             </div>
           </div>
-          {# Shows every row, or just the top ones again; the script fills it, and hides it when there are no more rows. #}
-          <button type="button" class="show-all" id="gap-chart-show-all" hidden></button>
-          {# The countries the chart leaves out, in the empty corner under the side with fewer rows, or under the chart where there's no such corner. #}
-          <p class="chart-note" id="gap-chart-note">
-            {# Filled by gap-chart.js. #}
-            <span id="gap-chart-everyone-else"></span>
-          </p>
+        </div>
+        {# The two views, one shown, each drawn by gap-chart.js; a hidden one keeps its size (see dashboard.css). #}
+        <div class="gap-chart-views">
+          <div class="gap-chart-view" id="gap-chart-multiple">
+            {# The grid lines' labels, and over the dashed line its name and its two sides', placed by the script, outside the scrolling box so they stay in view. #}
+            <div class="gap-chart-axis" aria-hidden="true"></div>
+            <div class="gap-chart-scroll">
+              {# Its height is set by the script, a row per country. #}
+              <div class="chart gap-chart-wrap">
+                <canvas class="gap-chart"></canvas>
+              </div>
+            </div>
+            {# Shows every row, or just the top ones again; the script fills it, and hides it when there are no more rows. #}
+            <button type="button" class="show-all" hidden></button>
+            {# The countries the chart leaves out, filled by the script, in the empty corner under the side with fewer rows, or under the chart where there's no such corner. #}
+            <p class="chart-note"></p>
+          </div>
+          <div class="gap-chart-view" id="gap-chart-points" hidden>
+            {# The grid lines' labels, and over the dashed line its name and its two sides', placed by the script, outside the scrolling box so they stay in view. #}
+            <div class="gap-chart-axis" aria-hidden="true"></div>
+            <div class="gap-chart-scroll">
+              {# Its height is set by the script, a row per country. #}
+              <div class="chart gap-chart-wrap">
+                <canvas class="gap-chart"></canvas>
+              </div>
+            </div>
+            {# Shows every row, or just the top ones again; the script fills it, and hides it when there are no more rows. #}
+            <button type="button" class="show-all" hidden></button>
+            {# The countries the chart leaves out, filled by the script, in the empty corner under the side with fewer rows, or under the chart where there's no such corner. #}
+            <p class="chart-note"></p>
+          </div>
         </div>
         <h2>
           Every country, <span class="period">last 12 months</span>
@@ -215,8 +232,8 @@
           Each country's <a class="definition" href="#share-of-coverage">share of coverage</a>
           against its <span class="benchmark-noun benchmark-definition"></span>.
           <br />
-          Dashed line is what the benchmark would predict. Countries above it are "over-represented",
-          countries below it are "under-represented".
+          Dashed line is what the benchmark would predict. Countries above it are "over-covered",
+          countries below it are "under-covered".
         </p>
         {# The script fills this, outside the scrolling area so it stays in view. #}
         <div class="legend" id="scatter-legend"></div>

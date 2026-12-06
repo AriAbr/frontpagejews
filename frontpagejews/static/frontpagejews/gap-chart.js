@@ -1,6 +1,10 @@
 // Every country's gap between its share of coverage and its share of the
-// benchmark, in percentage points, as a bar from the benchmark's line down the
-// middle: right for more coverage than the benchmark's share, left for less.
+// benchmark, as a bar from the benchmark's line down the middle: right for
+// more coverage than the benchmark's share, left for less. The page has two
+// views of it, each drawn by drawGapChart, measuring the gap one of
+// GAP_MEASURES' ways: how many times its share each country's coverage is,
+// or the difference in percentage points.
+//
 // Each row pairs the two sides: the most over-covered country and the most
 // under-covered in the top row, the second most of each in the next, and so
 // on. It shows the top ROWS_BEFORE_SHOW_ALL rows, with Israel and the
@@ -56,17 +60,25 @@ const HIGHLIGHTED_NAME_TEXT_COLOR_MIX = 0.25;
 const NAME_LINES_OPACITY = 0.5;
 const HOVERED_NAME_LINE_OPACITY = 0.4;
 
-// The distance between grid lines, 5 points. When a gap goes past the
-// benchmark's usual axis end, the end is rounded up to a multiple of this.
+// In percentage points: the distance between grid lines, 5 points. When a gap
+// goes past the benchmark's usual axis end, the end is rounded up to a
+// multiple of this.
 const AXIS_STEP = 0.05;
 // When the axis reaches past this many points (25) either way, only every
 // other grid line is labeled, every 10 points, so the labels don't crowd, as
 // with conflict deaths' ±40.
 const LABEL_EVERY_GRID_LINE_UP_TO = 0.25;
 
+// In multiples: the grid's steps, the smallest that needs no more than
+// MAX_MULTIPLE_GRID_LINES lines to reach the longest bar.
+const MULTIPLE_GRID_STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
+const MAX_MULTIPLE_GRID_LINES = 6;
+
 // The least room between the dashed line's name and the grid labels beside it,
 // which are left out where there's less.
 const MIDDLE_LABEL_SPACE = 20;
+// The rows of empty corner the note under the chart needs to sit in it.
+const NOTE_ROWS = 2;
 
 const roundUp = (number, step) => Math.ceil(number / step) * step;
 
@@ -90,16 +102,21 @@ Chart.Tooltip.positioners.barStart = tooltipItems => {
   return { x: bar.base, y: bar.y };
 };
 
+// view: which of GAP_MEASURES to draw, into the page's #gap-chart-{view}.
 // overCovered, underCovered: each country's measures with its coverageGap,
 // furthest from the benchmark first, from coverageGapsBySide in chart-data.js.
 // benchmarkDisplaySettings: the benchmark's entry in BENCHMARK_DISPLAY_SETTINGS.
 // noDataExplanation: for a period without a single day of data, why. The box
 // is drawn empty and shaded, with the "No data ⓘ" note over it.
 // everyoneElse: the countries not shown, together, from withSmallCountriesTogether.
-export function drawGapChart({ overCovered, underCovered, everyoneElse, benchmarkDisplaySettings, focus, comparison, noDataExplanation }) {
-  if (!noDataExplanation) describeEveryoneElse(everyoneElse, benchmarkDisplaySettings);
+export function drawGapChart({ view, overCovered: coverageGapsOver, underCovered: coverageGapsUnder, everyoneElse, benchmarkDisplaySettings, focus, comparison, noDataExplanation }) {
+  const measure = GAP_MEASURES[view];
+  const viewElement = document.getElementById(`gap-chart-${view}`);
+  const { overCovered, underCovered } = measure.sides(coverageGapsOver, coverageGapsUnder);
+  if (!noDataExplanation) describeEveryoneElse({ noteElement: viewElement.querySelector(".chart-note"), overCovered, underCovered, everyoneElse, benchmarkDisplaySettings });
   const allCountries = [...overCovered, ...underCovered];
-  const axisMax = axisMaxFor(allCountries, benchmarkDisplaySettings);
+  const axisMax = measure.axisMax(allCountries, benchmarkDisplaySettings);
+  const gridLines = measure.gridLines(axisMax);
 
   // The highlighted countries' color, as in the legend; other countries have none.
   const highlightColorOf = country => {
@@ -112,7 +129,7 @@ export function drawGapChart({ overCovered, underCovered, everyoneElse, benchmar
   let isShowingAll = false;
   let rows = rowsShown(overCovered, underCovered, isShowingAll, isHighlighted);
 
-  const wrapper = document.getElementById("gap-chart-wrap");
+  const wrapper = viewElement.querySelector(".gap-chart-wrap");
   const fitWrapperToRows = () => {
     wrapper.style.height = noDataExplanation ? `${WITHOUT_DATA_HEIGHT}px` : `${rows.overCovered.length * ROW_HEIGHT}px`;
   };
@@ -123,14 +140,14 @@ export function drawGapChart({ overCovered, underCovered, everyoneElse, benchmar
   // plot's ends, so they then end flush with the canvas's edges, lined up
   // with the gap figures. The grid lines at the plot's ends aren't drawn,
   // since they'd run through the gap figures.
-  const axisLabelsRow = document.getElementById("gap-chart-axis");
-  const endLabelsWidth = Math.max(textWidthIn(axisLabelsRow, axisLabel(-axisMax)), textWidthIn(axisLabelsRow, axisLabel(axisMax)));
-  const plotInset = Math.ceil(endLabelsWidth / 2);
-  const isAtPlotEnd = value => Math.abs(Math.abs(value) - axisMax) < AXIS_STEP / 2;
+  const axisLabelsRow = viewElement.querySelector(".gap-chart-axis");
+  const endLabels = gridLines.slice(-2).map(line => line.label);
+  const plotInset = Math.ceil(Math.max(...endLabels.map(label => textWidthIn(axisLabelsRow, label))) / 2);
+  const isAtPlotEnd = value => Math.abs(Math.abs(value) - axisMax) < axisMax / 1000;
 
-  const gapChart = new Chart(document.getElementById("gap-chart"), {
+  const gapChart = new Chart(viewElement.querySelector(".gap-chart"), {
     type: "bar",
-    data: chartData(rows, highlightColorOf),
+    data: chartData(rows, measure, axisMax, highlightColorOf),
     options: {
       indexAxis: "y",
       animation: ANIMATION,
@@ -146,7 +163,11 @@ export function drawGapChart({ overCovered, underCovered, everyoneElse, benchmar
           min: -axisMax,
           max: axisMax,
           // Labeled above the scrolling box instead, so they stay in view. See axisLabels.
-          ticks: { display: false, stepSize: AXIS_STEP },
+          ticks: { display: false },
+          // A grid line at each of the measure's, rather than Chart.js's own.
+          afterBuildTicks: scale => {
+            scale.ticks = [{ value: 0 }, ...gridLines.map(line => ({ value: line.value }))];
+          },
           grid: { drawTicks: false, color: ({ tick }) => (isAtPlotEnd(tick.value) ? "transparent" : Chart.defaults.borderColor) },
           border: { display: false },
         },
@@ -170,25 +191,25 @@ export function drawGapChart({ overCovered, underCovered, everyoneElse, benchmar
           displayColors: false,
           callbacks: { title: items => items[0].raw.name },
           // Under the name, in place of lines of text.
-          bodyFor: item => tooltipEquation(item.raw, benchmarkDisplaySettings),
+          bodyFor: item => measure.tooltipBody(item.raw, benchmarkDisplaySettings),
         },
       },
     },
     plugins: [
-      textColumns(allCountries),
-      axisLabels(axisLabelsRow, axisMax),
+      textColumns(allCountries, measure, benchmarkDisplaySettings),
+      axisLabels(axisLabelsRow, gridLines),
       benchmarkLine(),
-      barLabels(highlightColorOf),
+      barLabels(measure, benchmarkDisplaySettings, highlightColorOf),
       ...(noDataExplanation ? [shadedWithoutData(wrapper, noDataExplanation)] : []),
     ],
   });
   hideTooltipOnPressElsewhere(gapChart);
 
-  const scrollArea = document.getElementById("gap-chart-scroll");
+  const scrollArea = viewElement.querySelector(".gap-chart-scroll");
   fadeEdgesWhileScrolling(scrollArea, gapChart);
 
   // Only where there are more rows than the top ones to show.
-  const showAllButton = document.getElementById("gap-chart-show-all");
+  const showAllButton = viewElement.querySelector(".show-all");
   showAllButton.hidden = Math.max(overCovered.length, underCovered.length) <= ROWS_BEFORE_SHOW_ALL;
   // The box stays as tall as the top rows when every row shows, and the rest
   // scroll, so nothing on the page moves and the button stays put.
@@ -201,13 +222,130 @@ export function drawGapChart({ overCovered, underCovered, everyoneElse, benchmar
     rows = rowsShown(overCovered, underCovered, isShowingAll, isHighlighted);
     gapChart.setActiveElements([]);
     gapChart.tooltip.setActiveElements([], { x: 0, y: 0 });
-    gapChart.data = chartData(rows, highlightColorOf);
+    gapChart.data = chartData(rows, measure, axisMax, highlightColorOf);
     fitWrapperToRows();
     // At once, rather than rising from the line again, and at the new height.
     gapChart.resize();
     gapChart.update("none");
     scrollArea.scrollTop = 0;
   });
+}
+
+// The two ways of measuring a country's gap, one for each view:
+//
+// sides: the countries on each side, furthest from the line first, from
+//   coverageGapsBySide's.
+// plotted: how far from the line the country's bar reaches, given how far
+//   the axis does.
+// barLabel: the figure beside the bar, given the benchmark's display settings.
+// axisMax: how far the axis reaches, the same each way so the line stays in
+//   the middle.
+// gridLines: the grid lines either side of the line, each with its label and
+//   whether that label shows (isLabeled), in pairs out from the line, the
+//   last pair at ±axisMax.
+// tooltipBody: what the tooltip shows under the country's name.
+const GAP_MEASURES = {
+  // The difference between the two shares, in percentage points.
+  points: {
+    sides: (overCovered, underCovered) => ({ overCovered, underCovered }),
+    plotted: country => country.coverageGap,
+    barLabel: country => percentagePoints(country.coverageGap),
+    // The benchmark's usual gapAxisMax, or, if a gap is larger, that gap
+    // rounded up to a grid line.
+    axisMax: (countries, benchmarkDisplaySettings) => {
+      let largestGap = 0;
+      for (const country of countries) largestGap = Math.max(largestGap, Math.abs(country.coverageGap));
+      return Math.max(benchmarkDisplaySettings.gapAxisMax, roundUp(largestGap, AXIS_STEP));
+    },
+    // Every AXIS_STEP, signed like the bars' gaps: "−10", "+10".
+    gridLines: axisMax => {
+      const labelEvery = axisMax > LABEL_EVERY_GRID_LINE_UP_TO ? 2 : 1;
+      // In whole steps, so floating-point sums don't drift off the lines.
+      const stepCount = Math.round(axisMax / AXIS_STEP);
+      const lines = [];
+      for (let step = 1; step <= stepCount; step++) {
+        const isLabeled = step % labelEvery === 0;
+        for (const value of [-step * AXIS_STEP, step * AXIS_STEP]) lines.push({ value, label: pointsAxisLabel(value), isLabeled });
+      }
+      return lines;
+    },
+    tooltipBody: pointsTooltipEquation,
+  },
+
+  // How many times its share of the benchmark each country's share of
+  // coverage is. Both sides are on the same steps, so half its share is as
+  // far left of the line as twice its share is right of it, and both are
+  // labeled "2×": the side says which.
+  //
+  // A country with coverage but none of the benchmark (no conflict deaths)
+  // is infinitely over-covered, so at the top of its side, the most covered
+  // of those first. Its bar runs to the end of the axis, and in place of its
+  // multiple is the benchmark's noneLabel: "no deaths". One with neither is
+  // on the line, as in the points view.
+  multiple: {
+    sides: (overCovered, underCovered) => {
+      const overSide = [];
+      const underSide = [];
+      for (const country of [...overCovered, ...underCovered]) {
+        let multiple = country.mentionsPercentage / country.benchmarkPercentage;
+        if (country.benchmarkPercentage === 0 && country.mentionsPercentage === 0) multiple = 1;
+        if (multiple >= 1) overSide.push({ ...country, multiple });
+        else underSide.push({ ...country, multiple });
+      }
+      // Infinity minus Infinity is NaN, so those fall through to coverage.
+      overSide.sort((a, b) => b.multiple - a.multiple || b.mentionsPercentage - a.mentionsPercentage);
+      underSide.sort((a, b) => a.multiple - b.multiple);
+      return { overCovered: overSide, underCovered: underSide };
+    },
+    plotted: (country, axisMax) => (Number.isFinite(country.multiple) ? distanceFromLine(country.multiple) : axisMax),
+    barLabel: (country, benchmarkDisplaySettings) => (Number.isFinite(country.multiple) ? multipleLabel(country.multiple) : benchmarkDisplaySettings.noneLabel),
+    // The furthest bar, rounded out to a grid line, and at least to 2×, as
+    // where there are no bars, in a period without data. Not counting the
+    // infinite ones, which run to the end.
+    axisMax: countries => {
+      let furthestMultiple = 2;
+      for (const country of countries) {
+        if (Number.isFinite(country.multiple)) furthestMultiple = Math.max(furthestMultiple, Math.abs(distanceFromLine(country.multiple)) + 1);
+      }
+      return roundUp(furthestMultiple, multipleGridStep(furthestMultiple)) - 1;
+    },
+    // At 1/step and step, 1/(2 × step) and 2 × step, and so on, both
+    // labeled "step×".
+    gridLines: axisMax => {
+      const gridStep = multipleGridStep(axisMax + 1);
+      const lines = [];
+      for (let multiple = gridStep; multiple <= axisMax + 1; multiple += gridStep) {
+        if (multiple === 1) continue;
+        const label = `${multiple}×`;
+        for (const value of [-(multiple - 1), multiple - 1]) lines.push({ value, label, isLabeled: true });
+      }
+      return lines;
+    },
+    tooltipBody: multipleTooltipEquation,
+  },
+};
+
+// The smallest of MULTIPLE_GRID_STEPS that reaches the multiple in no more
+// than MAX_MULTIPLE_GRID_LINES lines.
+function multipleGridStep(multiple) {
+  for (const step of MULTIPLE_GRID_STEPS) {
+    if (multiple <= step * MAX_MULTIPLE_GRID_LINES) return step;
+  }
+  return MULTIPLE_GRID_STEPS.at(-1);
+}
+
+// How far a multiple is from the line, in the same steps either way: 2× is
+// one step right of it and 1/2 one step left, 5× four steps right and 1/5
+// four steps left.
+function distanceFromLine(multiple) {
+  return multiple >= 1 ? multiple - 1 : -(1 / multiple - 1);
+}
+
+// A bar's multiple, the same way on both sides, "23×", as the side says
+// which: 1/16 of its share is "16×" on the under-covered side.
+const twoFigures = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 2 }).format;
+function multipleLabel(multiple) {
+  return `${twoFigures(multiple >= 1 ? multiple : 1 / multiple)}×`;
 }
 
 // The countries in each row, as two lists as long as each other, one for each
@@ -253,39 +391,33 @@ function withEmptyRows(countries, rowCount) {
 }
 
 // The chart's rows and its two datasets, from rowsShown.
-function chartData(rows, highlightColorOf) {
+function chartData(rows, measure, axisMax, highlightColorOf) {
   const rowLabels = [];
   for (let row = 0; row < rows.overCovered.length; row++) rowLabels.push(String(row));
   return {
     labels: rowLabels,
     // In the order of OVER_COVERED_DATASET_INDEX and UNDER_COVERED_DATASET_INDEX.
-    datasets: [sideDataset(rows.overCovered, rowLabels, highlightColorOf), sideDataset(rows.underCovered, rowLabels, highlightColorOf)],
+    datasets: [
+      sideDataset(rows.overCovered, rowLabels, measure, axisMax, highlightColorOf),
+      sideDataset(rows.underCovered, rowLabels, measure, axisMax, highlightColorOf),
+    ],
   };
-}
-
-// How far the axis reaches, the same each way so the line stays in the
-// middle: the benchmark's usual gapAxisMax, or, if a gap is larger, that gap
-// rounded up to a grid line.
-function axisMaxFor(countries, benchmarkDisplaySettings) {
-  let largestGap = 0;
-  for (const country of countries) largestGap = Math.max(largestGap, Math.abs(country.coverageGap));
-  return Math.max(benchmarkDisplaySettings.gapAxisMax, roundUp(largestGap, AXIS_STEP));
 }
 
 // One side's dataset: a bar in each row, for the side's country in that row.
 // Each bar keeps its whole country, so the labels and tooltip can use its name
 // and measures; a row with no country on this side has an empty bar.
-function sideDataset(countriesByRow, rowLabels, highlightColorOf) {
+function sideDataset(countriesByRow, rowLabels, measure, axisMax, highlightColorOf) {
   const barData = [];
   const barColors = [];
   for (const [rowIndex, rowLabel] of rowLabels.entries()) {
     const country = countriesByRow[rowIndex];
-    barData.push({ row: rowLabel, coverageGap: null, ...country });
+    barData.push({ row: rowLabel, plotted: country?.code ? measure.plotted(country, axisMax) : null, ...country });
     barColors.push(country ? `${highlightColorOf(country) ?? OTHER_COUNTRIES_BAR_COLOR}${BAR_FILL_ALPHA}` : null);
   }
   return {
     data: barData,
-    parsing: { xAxisKey: "coverageGap", yAxisKey: "row" },
+    parsing: { xAxisKey: "plotted", yAxisKey: "row" },
     backgroundColor: barColors,
     barThickness: BAR_THICKNESS,
     borderRadius: 2,
@@ -294,9 +426,8 @@ function sideDataset(countriesByRow, rowLabels, highlightColorOf) {
   };
 }
 
-// The tooltip's body, under the country's name: the gap worked out as a
-// subtraction down the page, large, each number with what it is beside it,
-// then a note on rounding:
+// The points view's tooltip body, under the country's name: the gap worked
+// out as a subtraction down the page, then a note on rounding:
 //
 //      4.3%  share of coverage
 //   −
@@ -305,18 +436,85 @@ function sideDataset(countriesByRow, rowLabels, highlightColorOf) {
 //   −  9.6   coverage gap*
 //
 // All three to one decimal, as the bars' gaps, so a small country's shares
-// read 0.0%. Each is rounded on its own, so the result can be off by 0.1, which
-// the note says.
-function tooltipEquation({ mentionsPercentage, benchmarkPercentage, coverageGap }, benchmarkDisplaySettings) {
+// read 0.0%. Each is rounded on its own, so the result can be off by 0.1.
+function pointsTooltipEquation({ mentionsPercentage, benchmarkPercentage, coverageGap }, benchmarkDisplaySettings) {
   const inPoints = fraction => (fraction * 100).toFixed(1);
+  const gapPoints = percentagePoints(coverageGap);
+  return tooltipEquation({
+    top: { number: inPoints(mentionsPercentage), label: "share of coverage" },
+    bottom: { number: inPoints(benchmarkPercentage), label: benchmarkDisplaySettings.shortShare },
+    operator: "−",
+    // Its sign as on its bar ("+", "−", or none for 0.0).
+    result: { sign: gapPoints.match(/^[+−]/)?.[0] ?? "", number: gapPoints.replace(/^[+−]/, ""), unit: "", label: "coverage gap*" },
+  });
+}
 
+// The multiple view's tooltip body: the multiple worked out as a division,
+// the larger share over the smaller, so the result is the bar's own figure:
+//
+//      9.5%  share of coverage            4.3%  composite score
+//   ÷                                  ÷
+//      4.9%  composite score              1.3%  share of coverage
+//   ───────                            ───────
+//      1.9×  over-covered*                3.3×  under-covered*
+//
+// The shares to one decimal, or under 1%, to two figures, so a share like
+// 0.0021% of conflict deaths doesn't read as 0.0%. With none of the
+// benchmark there's nothing to divide by, so the result is N/A, and the note
+// says why:
+//
+//      5.2%  share of coverage
+//   ÷
+//        0%  share of conflict deaths
+//   ───────
+//      N/A*  over-covered
+//   * No conflict deaths to divide by.
+function multipleTooltipEquation({ mentionsPercentage, benchmarkPercentage, multiple }, benchmarkDisplaySettings) {
+  const coverage = { number: shareForDivision(mentionsPercentage), label: "share of coverage" };
+  const benchmark = { number: shareForDivision(benchmarkPercentage), label: benchmarkDisplaySettings.shortShare };
+  if (!Number.isFinite(multiple)) {
+    return tooltipEquation({
+      top: coverage,
+      bottom: benchmark,
+      operator: "÷",
+      result: { sign: "", number: "N/A*", unit: null, label: "over-covered" },
+      note: `* No ${benchmarkDisplaySettings.noun} to divide by.`,
+    });
+  }
+  const isOver = multiple >= 1;
+  return tooltipEquation({
+    top: isOver ? coverage : benchmark,
+    bottom: isOver ? benchmark : coverage,
+    operator: "÷",
+    result: { sign: "", number: twoFigures(isOver ? multiple : 1 / multiple), unit: "×", label: `${isOver ? "over" : "under"}-covered*` },
+  });
+}
+
+// A share as a number of percent for multipleTooltipEquation: 9.5, 0.0021,
+// or 0 for none, as a country without conflict deaths has.
+function shareForDivision(fraction) {
+  const inPercent = fraction * 100;
+  if (inPercent === 0) return "0";
+  return inPercent >= 1 ? inPercent.toFixed(1) : inPercent.toPrecision(2);
+}
+
+// The two shares worked out down the page, large, each number with what it
+// is beside it, then the result under a rule, then a note that the numbers
+// are rounded on their own, so the result may not follow from them exactly.
+// top, bottom: {number, label}, each a share, in percent.
+// result: {sign, number, unit, label}, unit null for a result in words.
+// note: in place of the one on rounding, where the result needs another.
+function tooltipEquation({ top, bottom, operator, result, note = "* Displayed numbers are rounded, so the math may be slightly off." }) {
   const equation = document.createElement("div");
   equation.className = "gap-equation";
-  // The "%" in a column of its own after the number, empty for the result,
-  // so the numbers' last digits, and so their decimal points, line up.
-  // The result's row is marked, so it alone is in the full text color.
+  // The "%" in a column of its own after the number, so the numbers' last
+  // digits, and so their decimal points, line up. A result with no unit
+  // (null) is text, like "N/A*", which spans both columns instead, ending
+  // where the shares' "%" do. The result's row is marked, so it alone is in
+  // the full text color.
   const addRow = (number, unit, label, isResult = false) => {
-    for (const [className, text] of [["number", number], ["unit", unit], ["label", label]]) {
+    const cells = unit === null ? [["number spans-unit", number], ["label", label]] : [["number", number], ["unit", unit], ["label", label]];
+    for (const [className, text] of cells) {
       const element = document.createElement("span");
       element.className = className;
       if (isResult) element.classList.add("result");
@@ -324,30 +522,28 @@ function tooltipEquation({ mentionsPercentage, benchmarkPercentage, coverageGap 
       equation.append(element);
     }
   };
-  addRow(inPoints(mentionsPercentage), "%", "share of coverage");
-  addRow(inPoints(benchmarkPercentage), "%", benchmarkDisplaySettings.shortShare);
+  addRow(top.number, "%", top.label);
+  addRow(bottom.number, "%", bottom.label);
   // Between the two shares rather than beside the second, so it doesn't read
   // as that share's sign.
-  const minus = document.createElement("span");
-  minus.className = "minus";
-  minus.textContent = "−";
-  equation.append(minus);
+  const operatorElement = document.createElement("span");
+  operatorElement.className = "operator";
+  operatorElement.textContent = operator;
+  equation.append(operatorElement);
   const rule = document.createElement("span");
   rule.className = "rule";
   equation.append(rule);
-  // The result's sign, as on its bar ("+", "−", or none for 0.0), in the
-  // minus's column, so all three numbers' digits line up.
-  const gapPoints = percentagePoints(coverageGap);
+  // In the operator's column, so all three numbers' digits line up.
   const resultSign = document.createElement("span");
   resultSign.className = "sign result";
-  resultSign.textContent = gapPoints.match(/^[+−]/)?.[0] ?? "";
+  resultSign.textContent = result.sign;
   equation.append(resultSign);
-  addRow(gapPoints.replace(/^[+−]/, ""), "", "coverage gap*", true);
+  addRow(result.number, result.unit, result.label, true);
 
-  const roundingNote = document.createElement("div");
-  roundingNote.className = "rounding-note";
-  roundingNote.textContent = "* Displayed numbers are rounded, so the math may be off by 0.1.";
-  return [equation, roundingNote];
+  const noteElement = document.createElement("div");
+  noteElement.className = "rounding-note";
+  noteElement.textContent = note;
+  return [equation, noteElement];
 }
 
 // Fades the box's top and bottom edges while there are more rows beyond them,
@@ -372,11 +568,11 @@ function fadeEdgesWhileScrolling(scrollArea, chart) {
 }
 
 // A Chart.js plugin sizing the columns of gaps and names, before each layout
-// of the chart: the gaps' as wide as the widest, and the names' as wide as the
-// longest, but narrower where it'd come closer to the line than
+// of the chart: the gaps' as wide as the widest, and the names' as wide as
+// the longest, but narrower where it'd come closer to the line than
 // MIN_SPACE_BESIDE_LINE. The sizes are kept on the chart, as
 // chart.textColumns, for barLabels.
-function textColumns(countries) {
+function textColumns(countries, measure, benchmarkDisplaySettings) {
   return {
     id: "textColumns",
     beforeLayout(chart) {
@@ -387,7 +583,7 @@ function textColumns(countries) {
       for (const country of countries) longestNameWidth = Math.max(longestNameWidth, ctx.measureText(country.name).width);
       ctx.font = labelFont(false);
       let widestGapWidth = 0;
-      for (const country of countries) widestGapWidth = Math.max(widestGapWidth, ctx.measureText(percentagePoints(country.coverageGap)).width);
+      for (const country of countries) widestGapWidth = Math.max(widestGapWidth, ctx.measureText(measure.barLabel(country, benchmarkDisplaySettings)).width);
       ctx.restore();
 
       const gapsColumnWidth = Math.ceil(widestGapWidth);
@@ -399,19 +595,16 @@ function textColumns(countries) {
 
 // A Chart.js plugin labeling the grid lines in `labelsRow`, an element above the
 // scrolling box, after each layout: "−15 −10 ← Under  Expected coverage
-// Over → +10 +15", each grid label over its line, signed like the bars' gaps,
-// and the dashed line and its sides named over the middle. The grid labels
-// those would run into are left out.
-function axisLabels(labelsRow, axisMax) {
-  const labelStep = axisMax > LABEL_EVERY_GRID_LINE_UP_TO ? 2 * AXIS_STEP : AXIS_STEP;
+// Over → +10 +15", each grid label over its line, and the dashed line and its
+// sides named over the middle. The grid labels those would run into are left
+// out.
+function axisLabels(labelsRow, gridLines) {
   return {
     id: "axisLabels",
     afterLayout(chart) {
       // The canvas sits inside the scrolling box, past its scrollbar's room.
       const canvasOffset = chart.canvas.getBoundingClientRect().left - labelsRow.getBoundingClientRect().left;
       const labelElements = [];
-      // In whole steps, so floating-point sums don't drift off the lines.
-      const stepCount = Math.round(axisMax / labelStep);
       const lineX = chart.scales.x.getPixelForValue(0);
       // "← Under  Expected coverage  Over →" over the line, the sides' words
       // reaching out from the middle's.
@@ -433,15 +626,13 @@ function axisLabels(labelsRow, axisMax) {
         sideElement.style.left = `${canvasOffset + edge}px`;
         labelElements.push(sideElement);
       }
-      for (let step = -stepCount; step <= stepCount; step++) {
-        if (step === 0) continue;
-        const value = step * labelStep;
+      for (const { value, label, isLabeled } of gridLines) {
+        if (!isLabeled) continue;
         const x = chart.scales.x.getPixelForValue(value);
-        const text = axisLabel(value);
         // Left out where the words over the line would run into it.
-        if (Math.abs(x - lineX) - textWidthIn(labelsRow, text) / 2 < middleReach) continue;
+        if (Math.abs(x - lineX) - textWidthIn(labelsRow, label) / 2 < middleReach) continue;
         const labelElement = document.createElement("span");
-        labelElement.textContent = text;
+        labelElement.textContent = label;
         labelElement.style.left = `${canvasOffset + x}px`;
         labelElements.push(labelElement);
       }
@@ -450,22 +641,21 @@ function axisLabels(labelsRow, axisMax) {
   };
 }
 
-// A grid line's label: "−10", "0", "+10".
-function axisLabel(value) {
+// A percentage-point grid line's label: "−10", "0", "+10".
+function pointsAxisLabel(value) {
   const points = Math.round(Math.abs(value) * 100);
   if (points === 0) return "0";
   return value < 0 ? `−${points}` : `+${points}`;
 }
 
-// How wide the text is in the element's font, measured in a span put in it
-// for the moment.
+// How wide the text is in the element's font. Measured on a canvas, from the
+// element's style, so it works while the chart is hidden (see page.js), when
+// the element itself has no size.
 function textWidthIn(element, text) {
-  const span = document.createElement("span");
-  span.textContent = text;
-  element.append(span);
-  const { width } = span.getBoundingClientRect();
-  span.remove();
-  return width;
+  const { fontStyle, fontWeight, fontSize, fontFamily } = getComputedStyle(element);
+  const ctx = document.createElement("canvas").getContext("2d");
+  ctx.font = `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`;
+  return ctx.measureText(text).width;
 }
 
 // A Chart.js plugin drawing the benchmark's line down the middle, where the
@@ -497,7 +687,7 @@ function benchmarkLine() {
 // line from its name to its end, brighter for the hovered bar. A country
 // shown under the top rows has its rank on its side beside its name, "(87th)",
 // and a "⋮" in the blank row above it, for the rows left out.
-function barLabels(highlightColorOf) {
+function barLabels(measure, benchmarkDisplaySettings, highlightColorOf) {
   return {
     id: "barLabels",
     afterDatasetsDraw(chart) {
@@ -536,7 +726,7 @@ function barLabels(highlightColorOf) {
 
           ctx.font = labelFont(false);
           ctx.fillStyle = Chart.defaults.color;
-          ctx.fillText(percentagePoints(country.coverageGap), fromOuterEdge(0), textY);
+          ctx.fillText(measure.barLabel(country, benchmarkDisplaySettings), fromOuterEdge(0), textY);
 
           const highlightColor = highlightColorOf(country);
           ctx.font = labelFont(Boolean(highlightColor));
@@ -642,9 +832,13 @@ function shadedWithoutData(wrapper, explanation) {
   };
 }
 
-// The note under the chart: that the small countries aren't shown.
-function describeEveryoneElse(everyoneElse, benchmarkDisplaySettings) {
+// The note under the chart: that the small countries aren't shown. It goes
+// in the empty corner under the side with fewer rows, where it has at least
+// NOTE_ROWS rows of room; or else under the chart.
+function describeEveryoneElse({ noteElement, overCovered, underCovered, everyoneElse, benchmarkDisplaySettings }) {
   if (everyoneElse.benchmarkPercentage <= 0 && everyoneElse.mentionsPercentage <= 0) return;
-  document.getElementById("gap-chart-everyone-else").textContent =
-    `Excludes countries with under ${SMALL_SHARE * 100}% of both coverage and ${benchmarkDisplaySettings.noun}.`;
+  noteElement.textContent = `Excludes countries with under ${SMALL_SHARE * 100}% of both coverage and ${benchmarkDisplaySettings.noun}.`;
+  const spareRows = Math.abs(overCovered.length - underCovered.length);
+  if (spareRows < NOTE_ROWS) return;
+  noteElement.dataset.corner = underCovered.length < overCovered.length ? "left" : "right";
 }
