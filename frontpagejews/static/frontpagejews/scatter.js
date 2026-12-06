@@ -10,6 +10,7 @@
 // countries sit near the origin, because a few countries are huge and most are
 // small.
 import { SMALL_SHARE } from "./chart-data.js";
+import { untilNextDrawing } from "./drawing.js";
 import { ANIMATION, BACKGROUND, BAR_AXIS_SIDES, COLORS, EXPECTED_LINE_LABEL, FOREGROUND, hideTooltipOnPressElsewhere, noDataNoteElement, OTHER_COUNTRIES_COLOR, TOOLTIP_TRANSITION_MS } from "./chart-common.js";
 import { multiple, percent } from "./formats.js";
 import { arrowIcon } from "./icons.js";
@@ -303,7 +304,9 @@ export function drawScatter({ points, benchmarkTotal, benchmarkDisplaySettings, 
 
   // The scrolling area's width settles after the chart's layout (it grows when
   // the y-axis beside it shrinks to size), and changes with the window.
-  new ResizeObserver(() => showOffscreen(scatter)).observe(scrollArea);
+  const resizeObserver = new ResizeObserver(() => showOffscreen(scatter));
+  resizeObserver.observe(scrollArea);
+  untilNextDrawing(() => resizeObserver.disconnect());
   scrollArea.addEventListener("scroll", () => showOffscreen(scatter), { passive: true });
 }
 

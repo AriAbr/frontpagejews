@@ -2,6 +2,7 @@
 // is too tall to keep in view, so this says in a line what's being compared,
 // beside every chart and in screenshots of it.
 import { COLORS } from "./chart-common.js";
+import { untilNextDrawing } from "./drawing.js";
 import { describeOutlets } from "./formats.js";
 
 // benchmarkDisplaySettings: the benchmark's entry in BENCHMARK_DISPLAY_SETTINGS.
@@ -29,9 +30,11 @@ export function drawSummaryBar({ focus, comparison, benchmarkDisplaySettings, se
   const bar = document.getElementById("summary-bar");
   // For the CSS, so a jump to a heading stops below the bar, not behind it.
   document.documentElement.style.setProperty("--summary-bar-height", `${bar.offsetHeight}px`);
-  new IntersectionObserver(([masthead]) => {
+  const mastheadObserver = new IntersectionObserver(([masthead]) => {
     bar.classList.toggle("shown", !masthead.isIntersecting);
-  }, { rootMargin: `-${bar.offsetHeight}px 0px 0px 0px` }).observe(document.querySelector(".masthead"));
+  }, { rootMargin: `-${bar.offsetHeight}px 0px 0px 0px` });
+  mastheadObserver.observe(document.querySelector(".masthead"));
+  untilNextDrawing(() => mastheadObserver.disconnect());
 }
 
 function element(tag, text) {
