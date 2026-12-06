@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { choicesFromUrl, choicesQuery, comparisonChoices, countryMatches, neighboringPeriods } from "../../static/frontpagejews/choices.js";
+import { choicesFromUrl, choicesQuery, comparisonChoices, countryMatches, neighboringPeriods, withView } from "../../static/frontpagejews/choices.js";
 import { siteData } from "./site-data.js";
 
 describe("choicesFromUrl", () => {
@@ -14,16 +14,22 @@ describe("choicesFromUrl", () => {
       comparisonCountries: ["CHN"],
       benchmark: "population",
       year: null,
+      view: "multiple",
     });
   });
 
-  test("takes the outlets, country, benchmark and year given", () => {
-    assert.deepEqual(choicesFromUrl("?vs=USA&outlet=bbc&by=gdp&year=2024", data), {
+  test("takes the outlets, country, benchmark, year and view given", () => {
+    assert.deepEqual(choicesFromUrl("?vs=USA&outlet=bbc&by=gdp&year=2024&view=scatter", data), {
       selectedOutlets: ["bbc"],
       comparisonCountries: ["USA"],
       benchmark: "gdp",
       year: "2024",
+      view: "scatter",
     });
+  });
+
+  test("shows the first view for one it doesn't know", () => {
+    assert.equal(choicesFromUrl("?view=pie", data).view, "multiple");
   });
 
   test("shows the last 12 months when the year given has no data", () => {
@@ -63,7 +69,7 @@ describe("choicesQuery", () => {
   const data = siteData({}, {}, ["2024"]);
 
   test("gives the choices back to choicesFromUrl unchanged", () => {
-    const choices = { selectedOutlets: ["bbc"], comparisonCountries: ["USA"], benchmark: "gdp", year: "2024" };
+    const choices = { selectedOutlets: ["bbc"], comparisonCountries: ["USA"], benchmark: "gdp", year: "2024", view: "points" };
 
     assert.deepEqual(choicesFromUrl(choicesQuery(choices), data), choices);
   });
@@ -78,6 +84,20 @@ describe("choicesQuery", () => {
     const query = choicesQuery({ selectedOutlets: ["bbc"], comparisonCountries: ["USA"], benchmark: "population" });
 
     assert.equal(query, "?vs=USA&by=population&outlet=bbc");
+  });
+});
+
+describe("withView", () => {
+  test("puts the view before the outlets, as choicesQuery does", () => {
+    assert.equal(withView("?vs=USA&by=gdp&outlet=bbc", "scatter"), "?vs=USA&by=gdp&view=scatter&outlet=bbc");
+  });
+
+  test("replaces the view there is", () => {
+    assert.equal(withView("?vs=USA&by=gdp&view=points&outlet=bbc", "scatter"), "?vs=USA&by=gdp&view=scatter&outlet=bbc");
+  });
+
+  test("leaves out the first view, as it's shown unless another is chosen", () => {
+    assert.equal(withView("?vs=USA&by=gdp&view=points&outlet=bbc", "multiple"), "?vs=USA&by=gdp&outlet=bbc");
   });
 });
 

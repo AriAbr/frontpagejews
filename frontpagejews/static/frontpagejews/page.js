@@ -16,7 +16,7 @@ import {
   withoutCountries,
   withSmallCountriesTogether,
 } from "./chart-data.js";
-import { choicesFromUrl, comparisonChoices } from "./choices.js";
+import { choicesFromUrl, comparisonChoices, GAP_CHART_VIEWS, withView } from "./choices.js";
 import { withBenchmarkLinked } from "./definitions.js";
 import { describePeriod, timeAgo } from "./formats.js";
 import { drawGapChart } from "./gap-chart.js";
@@ -26,10 +26,8 @@ import { drawScatter } from "./scatter.js";
 import { drawSummaryBar } from "./summary-bar.js";
 
 // The gap chart's bar views, each a way of measuring the gap (GAP_MEASURES in
-// gap-chart.js), and all its views, in the order of their buttons: the first
-// shows at first.
+// gap-chart.js). The scatter is its third view (GAP_CHART_VIEWS).
 const BAR_VIEWS = ["multiple", "points"];
-const GAP_CHART_VIEWS = [...BAR_VIEWS, "scatter"];
 
 const siteData = await fetchJson("data.json");
 // The charts are drawn once, onto canvases, so their text is in whatever font
@@ -46,7 +44,7 @@ const combinedData = withCountriesCombined(shownData, comparisonCountries);
 // are of the countries shown.
 const data = withComposite(combinedData, COMPOSITE_WEIGHTS);
 // Once the composite's added, so it can be the benchmark.
-const { selectedOutlets, benchmark } = choicesFromUrl(location.search, data);
+const { selectedOutlets, benchmark, view } = choicesFromUrl(location.search, data);
 // Each country on its own, before they're combined: for the picker to list,
 // and for Israel's figures as they'd be without combining.
 const dataBeforeCombining = withComposite(shownData, COMPOSITE_WEIGHTS);
@@ -77,7 +75,7 @@ if (year) {
   for (const span of document.querySelectorAll(".period")) span.textContent = period;
 }
 if (data.last_fetched) showLastFetched(new Date(data.last_fetched));
-setUpControls({
+const controls = setUpControls({
   choices,
   comparison,
   suggestion,
@@ -85,6 +83,7 @@ setUpControls({
   benchmark,
   years: data.years,
   year,
+  view,
 });
 drawSummaryBar({
   focus,
@@ -139,7 +138,7 @@ if (data.days.length) {
       noDataExplanation,
     });
   }
-  addGapChartModes();
+  addGapChartModes(controls);
 } else {
   document.getElementById("charts").hidden = true;
   document.getElementById("no-data").hidden = false;
@@ -148,17 +147,26 @@ if (data.days.length) {
 // The gap chart's three views of the same shares, one shown at a time: how
 // many times its share each country's coverage is, the difference in
 // percentage points, or every country on a scatter plot. All drawn with the
-// page, so switching only shows one and hides the others.
-function addGapChartModes() {
-  const show = shownView => {
-    for (const view of GAP_CHART_VIEWS) {
-      const isShown = view === shownView;
-      document.getElementById(`gap-chart-mode-${view}`).setAttribute("aria-pressed", String(isShown));
-      document.getElementById(`gap-chart-${view}`).hidden = !isShown;
-    }
+// page, so switching only shows one and hides the others. The view shown goes
+// in the URL, in place of the one there, and in every control's link, so it
+// stays as the visitor changes the other choices or reloads. The one in the URL
+// is shown by a script in dashboard.html, before the page is first drawn.
+function addGapChartModes(controls) {
+  const chooseView = view => {
+    showGapChartView(view);
+    history.replaceState(null, "", location.pathname + withView(location.search, view) + location.hash);
+    controls.showViewInLinks(view);
   };
   for (const view of GAP_CHART_VIEWS) {
-    document.getElementById(`gap-chart-mode-${view}`).addEventListener("click", () => show(view));
+    document.getElementById(`gap-chart-mode-${view}`).addEventListener("click", () => chooseView(view));
+  }
+}
+
+function showGapChartView(shownView) {
+  for (const view of GAP_CHART_VIEWS) {
+    const isShown = view === shownView;
+    document.getElementById(`gap-chart-mode-${view}`).setAttribute("aria-pressed", String(isShown));
+    document.getElementById(`gap-chart-${view}`).hidden = !isShown;
   }
 }
 
