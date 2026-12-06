@@ -7,13 +7,16 @@
 // methodology's definitions, which the charts' descriptions link to.
 //
 // The scatter's benchmark axis shows the benchmark's own figures (people,
-// dollars, deaths, or for the composite score, shares). Its maximum is where
-// the axis usually ends: just past the largest figure in the 12 months to
-// August 2026, with the US left out. A past month with a larger figure
-// runs further, at the same scale (see scatter.js). Its grid lines are axisStep
-// apart, about 1% of the benchmark's total, which makes the grid's cells near
-// square, since the chart is sized for a 45-degree line. Only the lines at
-// multiples of labelStep get a label, where there is one.
+// dollars, deaths, or for the composite score, shares). scatterShareMax is
+// as far as it always reaches, as a share of the benchmark's total: just past
+// the largest share of any period since 2015, with the US left out. So the
+// scatter's scale is the same from one period to the next (see fitAxes in
+// scatter.js), unless a period breaks that record.
+// Its grid lines are axisStep apart, about 1% of the benchmark's total, as
+// the coverage axis's are 1%, which makes the grid's cells near square, since
+// both axes are on the same scale for a 45-degree line; both steps grow
+// together where the lines would crowd. At most, only the lines at multiples
+// of labelStep get a label, where there is one.
 //
 // The gap chart's axis runs as far each way from the benchmark, gapAxisMax
 // percentage points (as a fraction), just past the largest gap either way in
@@ -41,8 +44,8 @@ export const BENCHMARK_DISPLAY_SETTINGS = {
     // its mentions: "1.0% of the world's population (84M)". The composite
     // score's figure is its share, so it's given once.
     describeFigure: (score, share) => `${percent(share)} composite score`,
-    // China, 13.9%.
-    axisMax: 0.15,
+    // Ethiopia, 19.0%, 2021.
+    scatterShareMax: 0.2,
     // Iran, +11.3 points, March 2026.
     gapAxisMax: 0.15,
     axisStep: 0.01,
@@ -55,8 +58,8 @@ export const BENCHMARK_DISPLAY_SETTINGS = {
     share: "share of the world's population",
     shortShare: "share of population",
     describeShare: share => `${percent(share)} of the world's population`,
-    // India, 1.46B.
-    axisMax: 1.5e9,
+    // China, 19.4%, 2015.
+    scatterShareMax: 0.2,
     // India, −17.6 points, April 2026.
     gapAxisMax: 0.2,
     axisStep: 100e6,
@@ -70,8 +73,8 @@ export const BENCHMARK_DISPLAY_SETTINGS = {
     share: "share of world GDP",
     shortShare: "share of world GDP",
     describeShare: share => `${percent(share)} of world GDP`,
-    // China, $18.7T.
-    axisMax: 20e12,
+    // China, 24.5%, 2021.
+    scatterShareMax: 0.25,
     // China, −20.2 points, March 2026.
     gapAxisMax: 0.25,
     axisStep: 1e12,
@@ -88,8 +91,8 @@ export const BENCHMARK_DISPLAY_SETTINGS = {
     describeShare: share => `${percent(share)} of the world's conflict deaths`,
     // In place of the multiple, on the gap chart, for a country without any.
     noneLabel: "no deaths",
-    // Ukraine, 85K.
-    axisMax: 100e3,
+    // Ethiopia, 55.1%, 2021.
+    scatterShareMax: 0.56,
     // Ukraine, −37.3 points, June 2026.
     gapAxisMax: 0.4,
     // 1% of the total is about 2,350.
