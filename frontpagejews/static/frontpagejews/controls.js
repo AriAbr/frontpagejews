@@ -10,19 +10,43 @@
 import { track } from "./analytics.js";
 import { BENCHMARK_DISPLAY_SETTINGS } from "./benchmark-display-settings.js";
 import { groupCode } from "./chart-data.js";
-import { choicesQuery, countryMatches, neighboringPeriods } from "./choices.js";
+import { choicesQuery, countryMatches, GAP_CHART_VIEWS, neighboringPeriods, withView } from "./choices.js";
 import { describeOutlets, describePeriod } from "./formats.js";
 import { arrowIcon } from "./icons.js";
 
 // years: every past year there's data for, "YYYY", oldest first. year: the
 // one shown, or null for the last 12 months.
-export function setUpControls({ choices, comparison, suggestion, selectedOutlets, benchmark, years, year }) {
+// view: the gap chart's view shown, carried along by every control.
+//
+// Returns showViewInLinks, for when the visitor switches the view: every
+// control's link, and the outlets form, then carries the new one.
+export function setUpControls({ choices, comparison, suggestion, selectedOutlets, benchmark, years, year, view }) {
   // What's shown, for each control to change one part of.
-  const chosen = { selectedOutlets, comparisonCountries: comparison.members.map(member => member.code), benchmark, year };
+  const chosen = { selectedOutlets, comparisonCountries: comparison.members.map(member => member.code), benchmark, year, view };
   setUpCountryControl({ choices, comparison, suggestion, chosen });
   setUpBenchmarkControl(chosen);
   setUpOutletControl(chosen);
   setUpPeriodControl({ years, chosen });
+  return { showViewInLinks };
+}
+
+// Changes the gap chart's view in every link to a choice on the page (each
+// one's href is a query string: "?vs=CHN&by=gdp"), the country picker's two
+// hrefs for each country, and the outlets form.
+function showViewInLinks(view) {
+  for (const link of document.querySelectorAll('a[href^="?"]')) link.setAttribute("href", withView(link.getAttribute("href"), view));
+  for (const link of document.querySelectorAll("a[data-alone-href]")) {
+    link.dataset.aloneHref = withView(link.dataset.aloneHref, view);
+    link.dataset.combinedHref = withView(link.dataset.combinedHref, view);
+  }
+  setFormView(document.getElementById("outlet-form"), view);
+}
+
+// The outlets form's view field, left out (rather than sent empty) for the
+// view shown unless another is chosen.
+function setFormView(form, view) {
+  form.elements.view.value = view;
+  form.elements.view.disabled = view === GAP_CHART_VIEWS[0];
 }
 
 // Country picker: focus opens the full list, typing filters it (anywhere in
@@ -258,15 +282,17 @@ function setUpBenchmarkControl(chosen) {
 
 // Outlets: a button that opens the checkboxes. Ticking doesn't reload the
 // page, which would close the list after every click; closing it does, if the
-// outlets ticked have changed. The form carries the comparison, benchmark and
-// year along, and starts with the chosen outlets ticked.
-function setUpOutletControl({ selectedOutlets, comparisonCountries, benchmark, year }) {
+// outlets ticked have changed. The form carries the comparison, benchmark,
+// year and the gap chart's view along, and starts with the chosen outlets
+// ticked.
+function setUpOutletControl({ selectedOutlets, comparisonCountries, benchmark, year, view }) {
   const form = document.getElementById("outlet-form");
   form.elements.vs.value = groupCode(comparisonCountries);
   form.elements.by.value = benchmark;
   // With no year, the field is left out, rather than sent empty.
   form.elements.year.value = year ?? "";
   form.elements.year.disabled = !year;
+  setFormView(form, view);
   const boxes = [...form.querySelectorAll("input[name=outlet]")];
   for (const box of boxes) box.checked = selectedOutlets.includes(box.value);
   const toggle = document.getElementById("outlets-toggle");

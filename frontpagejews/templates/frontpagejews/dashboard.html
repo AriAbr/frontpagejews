@@ -116,6 +116,7 @@
             <input type="hidden" name="vs" />
             <input type="hidden" name="by" />
             <input type="hidden" name="year" />
+            <input type="hidden" name="view" />
             {# A button that opens the checkboxes. It starts with the default, every outlet, so it has its height before the script fills in the outlets chosen. #}
             <div class="outlets-dropdown">
               <button type="button"
@@ -249,6 +250,18 @@
             </div>
           </div>
         </div>
+        {# The view in the URL, shown here rather than by page.js, which runs only once the page has been drawn, so the first view doesn't flash before it. #}
+        <script>
+          const viewInUrl = new URLSearchParams(location.search).get("view");
+          if (document.getElementById(`gap-chart-${viewInUrl}`)) {
+            for (const button of document.querySelectorAll(".gap-chart-modes button")) {
+              button.setAttribute("aria-pressed", String(button.id === `gap-chart-mode-${viewInUrl}`));
+            }
+            for (const view of document.querySelectorAll(".gap-chart-view")) {
+              view.hidden = view.id !== `gap-chart-${viewInUrl}`;
+            }
+          }
+        </script>
         <h2>
           {{ focus_name }} vs <span id="comparison-name"></span>: coverage vs
           <span class="benchmark-noun"></span>, <span class="period">last 12 months</span>
