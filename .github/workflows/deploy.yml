@@ -96,9 +96,10 @@ jobs:
           git push
 
       # The NYT's counts, from its own APIs (see frontpagejews/nyt.py), from the
-      # same first day. Normally just yesterday, about 15 of the 500 calls a day
-      # the key allows. The site doesn't show them yet, so a failed fetch
-      # doesn't stop the deploy; Sentry reports it.
+      # same first day to the end of 2026 (nyt.LAST_DAY), when the NYT's APIs
+      # shut down; nothing to fetch after that. Normally just yesterday, about 15
+      # of the 500 calls a day the key allows. The site doesn't show them, so a
+      # failed fetch doesn't stop the deploy; Sentry reports it.
       - name: Fetch NYT
         continue-on-error: true
         run: poetry run python manage.py fetch_nyt --start 2015-02-19
