@@ -110,8 +110,9 @@ a { color: inherit; }
 .controls { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-top: 24px; }
 .controls > * { display: flex; align-items: center; gap: 10px; }
 .controls .heading { font-size: 1.1rem; font-weight: 600; white-space: nowrap; }
-/* The benchmark's and the outlets' buttons, drawn with the chevron. */
-#benchmark-toggle, #outlets-toggle { font: inherit; width: 180px; padding: 3px 28px 3px 10px; text-align: left; cursor: pointer;
+/* The benchmark's and the outlets' buttons, drawn with the chevron. Blocks, so an empty one,
+   before the script fills it in, doesn't sit on a line of text a little taller than it. */
+#benchmark-toggle, #outlets-toggle { display: block; font: inherit; width: 180px; padding: 3px 28px 3px 10px; text-align: left; cursor: pointer;
                                     appearance: none; color: var(--fg); border: 1px solid var(--border); border-radius: 6px;
                                     background: var(--bg) var(--chevron) no-repeat right 10px center; }
 /* One line, like the others: what each benchmark is shows in the open list.
@@ -162,25 +163,11 @@ a { color: inherit; }
 :is(.outlets, #gaps-dots-countries) .done { align-self: flex-end; margin-top: 4px; font: inherit; font-size: 0.85rem; padding: 2px 12px; cursor: pointer;
                  background: var(--border); color: var(--fg); border: 0; border-radius: 6px; }
 .chart { position: relative; }
-/* While the data loads, a bar slides along the top of the window, over the
-   summary bar: the page's one sign of loading, on its first load and when a
-   choice changes. Only for a slow load, so a quick change doesn't flicker.
-   When a choice changes, the page as it was stays up meanwhile, its chart
-   faded back, as they're about to change, and the cursor says so too. */
+/* When a choice changes, the page as it was stays up until the new drawing's
+   ready, its chart faded back if that takes a moment, and the cursor says so. */
 html.drawing, html.drawing * { cursor: progress; }
 #charts { transition: opacity 0.2s; }
 html.drawing #charts { opacity: 0.45; transition-delay: 0.15s; }
-/* The bar spans the window, a stripe of color moving along it, so nothing
-   reaches past the window's edge. */
-html.drawing body::before, html:has(#charts.loading:not([hidden])) body::before { content: ""; position: fixed; z-index: 25; top: 0; left: 0; right: 0; height: 3px; opacity: 0;
-                            background: linear-gradient(var(--focus), var(--focus)) no-repeat -50% 0 / 30% 100%;
-                            animation: loading-bar 1s ease-in-out 0.3s infinite; }
-/* From just off the left edge to just off the right: a 30%-wide stripe's
-   position runs from -50% to 150% of the room beside it. */
-@keyframes loading-bar { from { opacity: 1; background-position-x: -50%; } to { opacity: 1; background-position-x: 150%; } }
-@media (prefers-reduced-motion: reduce) {
-  html.drawing body::before, html:has(#charts.loading:not([hidden])) body::before { animation: none; opacity: 0.6; background: var(--focus); }
-}
 h2 { font-size: 1.1rem; margin: 40px 0 4px; }
 /* The controls are the chart's title, so its heading is only for screen readers. */
 #gaps-by-year-section h2 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -197,8 +184,18 @@ h2 { font-size: 1.1rem; margin: 40px 0 4px; }
   .countries-dropdown { position: static; }
   #gaps-dots-countries { max-width: 480px; }
 }
-/* Holding its room while the data loads. */
-#charts.loading #gaps-by-year-section { visibility: hidden; }
+/* Until the data first loads, the card's there at its size, with nothing in it but a
+   spinner, if it takes long enough to notice. The sentence holds its room (dashboard.html),
+   and the panel the room of its buttons, padding included. */
+#charts.loading #gaps-dots-card > :not(.spinner) { visibility: hidden; }
+#charts.loading #gaps-dots-panel { min-height: 48px; }
+.spinner { display: none; }
+#charts.loading .spinner, html.drawing .spinner { display: block; position: absolute; top: 50%; left: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; box-sizing: border-box;
+                                                 border: 2px solid var(--border); border-top-color: var(--muted); border-radius: 50%; opacity: 0;
+                                                 animation: spin 0.8s linear infinite, appear 0s 0.4s forwards; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes appear { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #charts.loading .spinner, html.drawing .spinner { animation: appear 0s 0.4s forwards; } }
 /* The chart's y-axis beside its scrolling plot, so the scrollbar runs only
    under the plot. */
 .scatter-row { display: flex; justify-content: center; }
@@ -485,6 +482,7 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border
   /* So the sentence and the panel's buttons are in view together. */
   .chart.gaps-dots { height: 320px; }
   #gaps-dots-panel { padding: 0 0 12px; }
+  #charts.loading #gaps-dots-panel { min-height: 56px; }
   #gaps-dots-countries ul { columns: 2; }
   .country-name { height: 34px; font-size: 0.9rem; }
 }

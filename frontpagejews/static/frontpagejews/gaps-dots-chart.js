@@ -44,7 +44,7 @@
 // straight scale: a line going further fades out at the edge, and
 // if the country has a color or is hovered, each year's figure is there ("↓ 85×"). A button under the chart zooms out to every gap's true size, and
 // back.
-import { ANIMATION, axisWidth, BACKGROUND, COLORS, drawArrow, fadeScrollEdges, FOREGROUND, pinnedAxis } from "./chart-common.js";
+import { axisWidth, BACKGROUND, COLORS, drawArrow, fadeScrollEdges, FOREGROUND, pinnedAxis } from "./chart-common.js";
 import { BENCHMARK_DISPLAY_SETTINGS } from "./benchmark-display-settings.js";
 import { drawingSignal, untilNextDrawing } from "./drawing.js";
 import { LAST_MONTHS, capitalize, percent } from "./formats.js";
@@ -205,9 +205,22 @@ function multipleOf(steps) {
 // The countries with a color, by code, with their colors, once the visitor's changed them,
 // so they're kept when another choice changes.
 let pickedColors = null;
+// Until then, the colors the countries started with last time, so one that starts with a
+// color again keeps its own when another choice changes.
+let startingColors = new Map();
+// The panel's dot's country and year, {code, year}, so it's kept when another choice
+// changes. Null until a dot's been hovered.
+let keptPanelDot = null;
 // Whether the calculation under the chart is unfolded, kept from dot to dot and when a
 // choice changes.
 let isCalculationOpen = false;
+// Whether the chart's zoomed out to every gap's true size, kept when a choice changes.
+let isZoomedOutKept = false;
+// Where the last drawing left each dot, by country and year, and its axis's range, for the
+// next one to move them from (see moveIntoPlace). Null before the first.
+let previousPicture = null;
+// How long the dots take to move to their places when a choice changes.
+const MOVE_MS = 500;
 
 // years: from measuresByYear in chart-data.js, the last of them the last 12 months.
 export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focus }) {
@@ -252,7 +265,8 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   const bigEnoughInAnyYear = new Set(years.flatMap(year => year.measures.filter(passesCutoff)).map(country => country.code));
   const dots = allDots.filter(dot => bigEnoughInAnyYear.has(dot.code));
   const inChart = new Set(dots.map(dot => dot.code));
-  const pinned = pickedColors ? new Map([...pickedColors].filter(([code]) => inChart.has(code))) : highlightedColors(dots, focus);
+  const pinned = pickedColors ? new Map([...pickedColors].filter(([code]) => inChart.has(code))) : highlightedColors(dots, focus, startingColors);
+  if (!pickedColors) startingColors = pinned;
   if (inChart.has(focus.code)) pinned.set(focus.code, COLORS.focus);
 
   for (const countryDots of Map.groupBy(dots, dot => dot.code).values()) {
@@ -261,22 +275,38 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     const yearIndexes = new Set(countryDots.map(dot => dot.yearIndex));
     for (const dot of countryDots) dot.isAlone = !yearIndexes.has(dot.yearIndex - 1) && !yearIndexes.has(dot.yearIndex + 1);
   }
-  let isZoomedOut = false;
+  // How far the furthest dot is from the line, which zooming out shows.
+  const furthestGap = Math.max(0, ...dots.map(dot => Math.abs(dot.gap)));
+  let isZoomedOut = isZoomedOutKept && furthestGap > MULTIPLES.edge;
   // How far the chart shows either way, on its way from one to the other while zooming.
-  let shownEdge = MULTIPLES.edge;
+  let shownEdge = isZoomedOut ? furthestGap : MULTIPLES.edge;
   let zoomFrame = null;
-  const openingRange = placeDots(dots, shownEdge, pinned);
+  const placedRange = placeDots(dots, shownEdge, pinned);
+  // The dots start where the last drawing left them, and move to their places once the
+  // chart's drawn, each in its own year all the way. A country new to the chart, and on the
+  // page's first drawing every one, rises from the line.
+  const isMovingIntoPlace = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // lineGap: where its line goes past the edge, as far as its gap, which moves too.
+  const placedPositions = dots.map(dot => ({ x: dot.x, y: dot.y, lineGap: dot.gap }));
+  const startPicture = previousPicture ?? { positions: new Map(), range: placedRange };
+  previousPicture = null;
+  if (isMovingIntoPlace) {
+    for (const dot of dots) Object.assign(dot, startPicture.positions.get(pictureKey(dot)) ?? { x: dot.x, y: 0, lineGap: 0 });
+  }
+  // The axis's range shown, on its way to placedRange too.
+  let shownRange = isMovingIntoPlace ? startPicture.range : placedRange;
 
   // One scale for every country's small graph, so they can be compared from
   // one dot to the next.
   const smallGraphScaleTop = roundScaleTop(Math.max(...dots.flatMap(dot => [dot.mentionsPercentage, dot.benchmarkPercentage])));
 
-  const longestSentence = findLongestSentence(dots, benchmarkDisplaySettings);
-
-  // The dot the panel's for: to start with, Israel's latest, or if it isn't in the chart,
-  // any country's, and then the last one hovered. Undefined if there are no dots.
+  // The dot the panel's for: to start with, the one it was for before the choices changed,
+  // or that country's latest, if it has none that year any more, or Israel's latest, or if
+  // that isn't in the chart, any country's, and then the last one hovered. Undefined if there
+  // are no dots.
   const latestDotOf = code => dots.findLast(dot => dot.code === code);
-  let panelDot = latestDotOf(focus.code) ?? dots.at(-1);
+  const keptDot = keptPanelDot && (dots.find(dot => dot.code === keptPanelDot.code && dot.year === keptPanelDot.year) ?? latestDotOf(keptPanelDot.code));
+  let panelDot = keptDot ?? latestDotOf(focus.code) ?? dots.at(-1);
   // That dot while it's hovered, or its line, or the panel, or else null.
   let hoveredDot = null;
 
@@ -334,7 +364,8 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     options: {
       maintainAspectRatio: false,
       layout: { padding: { right: END_LABEL_ROOM } },
-      animation: ANIMATION,
+      // The dots move by moveIntoPlace instead, which keeps them in their years.
+      animation: { duration: 0 },
       // Hovering grows the dots quickly, with nothing else moving.
       transitions: {
         growHovered: { animation: { duration: HOVER_GROWTH_MS } },
@@ -344,7 +375,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
       scales: {
         x: yearsAxis(years),
         y: {
-          ...openingRange,
+          ...shownRange,
           border: { display: false, dash: context => (context.tick.value === 0 ? [] : GRID_DASH) },
           afterFit: scale => {
             scale.width = Y_AXIS_WIDTH;
@@ -381,6 +412,12 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   panelResizeObserver.observe(panel);
   untilNextDrawing(() => panelResizeObserver.disconnect());
   untilNextDrawing(() => resizeObserver.disconnect());
+  // For the next drawing to move the dots from, wherever they are by then.
+  untilNextDrawing(() => {
+    const positions = new Map(dots.map(dot => [pictureKey(dot), { x: dot.x, y: dot.y, lineGap: dot.lineGap ?? dot.gap }]));
+    previousPicture = { positions, range: { ...shownRange } };
+  });
+  if (isMovingIntoPlace) moveIntoPlace();
   scrollArea.addEventListener(
     "scroll",
     () => fadeScrollEdges(scrollArea),
@@ -485,7 +522,6 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   // The zoom button, if any dot's past the edge: zooming out to show
   // them all where they really are, or back.
   function showZoomButton() {
-    const furthestGap = Math.max(0, ...dots.map(dot => Math.abs(dot.gap)));
     zoomButton.hidden = furthestGap <= MULTIPLES.edge;
     if (zoomButton.hidden) return;
 
@@ -498,6 +534,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     showLabel();
     zoomButton.onclick = () => {
       isZoomedOut = !isZoomedOut;
+      isZoomedOutKept = isZoomedOut;
       showLabel();
       zoomTo(isZoomedOut ? furthestGap : MULTIPLES.edge);
     };
@@ -518,7 +555,8 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
       const time = duration === 0 ? 1 : Math.min(1, Math.max(0, now - startTime) / duration);
       const eased = time * time * (3 - 2 * time);
       shownEdge = time === 1 ? edge : startEdge * (edge / startEdge) ** eased;
-      Object.assign(chart.options.scales.y, placeDots(dots, shownEdge, pinned));
+      shownRange = placeDots(dots, shownEdge, pinned);
+      Object.assign(chart.options.scales.y, shownRange);
       // The nudges off each other glide too, rather than changing with each frame's scale.
       if (time < 1) {
         for (const [index, dot] of dots.entries()) dot.x = startXs[index] + (endXs[index] - startXs[index]) * eased;
@@ -529,6 +567,30 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
       chart.update("none");
     };
     step(startTime);
+  }
+
+  // Moves the dots, and the axis's range, from where the last drawing left them to their
+  // places, a little each frame, as zooming does.
+  function moveIntoPlace() {
+    const startPositions = dots.map(dot => ({ x: dot.x, y: dot.y, lineGap: dot.lineGap ?? dot.gap }));
+    const startRange = shownRange;
+    const startTime = performance.now();
+    const step = now => {
+      const time = Math.min(1, Math.max(0, now - startTime) / MOVE_MS);
+      const eased = time * time * (3 - 2 * time);
+      const between = (from, to) => from + (to - from) * eased;
+      for (const [index, dot] of dots.entries()) {
+        dot.x = between(startPositions[index].x, placedPositions[index].x);
+        dot.y = between(startPositions[index].y, placedPositions[index].y);
+        dot.lineGap = between(startPositions[index].lineGap, placedPositions[index].lineGap);
+      }
+      shownRange = { min: between(startRange.min, placedRange.min), max: between(startRange.max, placedRange.max) };
+      Object.assign(chart.options.scales.y, shownRange);
+      if (time < 1) zoomFrame = requestAnimationFrame(step);
+      chart.stop();
+      chart.update("none");
+    };
+    zoomFrame = requestAnimationFrame(step);
   }
 
   // The pointer over the chart. Moving fast, it's on its way somewhere, to
@@ -657,6 +719,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     isDotChosen = hasPointerMoved;
     const isNewInPanel = dot !== panelDot;
     panelDot = dot;
+    keptPanelDot = { code: dot.code, year: dot.year };
     hoveredDot = dot;
     chart.$panelDot = dot;
     setHovered(dot.code);
@@ -743,7 +806,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   }
 
   function drawSentenceAndPanel() {
-    showSentence(panelDot, longestSentence, pinned, benchmarkDisplaySettings);
+    showSentence(panelDot, pinned, benchmarkDisplaySettings);
     drawPanel();
   }
 
@@ -979,6 +1042,9 @@ let wasScrollable = false;
 // changes.
 function setChartWidth(scrollArea, yearCount) {
   scrollArea.style.setProperty("--axis-width", `${Y_AXIS_WIDTH + 1}px`);
+  // The axis's copy beside it at that width too, before it's drawn, rather than a canvas's
+  // default 300px, which would leave the chart too little room to start with.
+  scrollArea.previousElementSibling.style.width = `${Y_AXIS_WIDTH + 1}px`;
   scrollArea.style.setProperty("--min-width", `${Y_AXIS_WIDTH + FIRST_YEAR_ROOM + (yearCount - 1) * MIN_YEAR_WIDTH + END_LABEL_ROOM}px`);
   // The chart's own left margin, which hides its axis, is only there once it's
   // drawn (see pinnedAxis).
@@ -991,8 +1057,9 @@ function setChartWidth(scrollArea, yearCount) {
 // The countries starting with a color, by code, with their colors: Israel, which the
 // sentence and the panel open on, and then the most
 // covered over the years, up to STARTING_COLORS of them: countries people know from the
-// news, picked without regard to their gaps.
-function highlightedColors(dots, focus) {
+// news, picked without regard to their gaps. One that had a color before keeps it, and the
+// rest get the ones left, so a country's color doesn't change with the outlets.
+function highlightedColors(dots, focus, colorsBefore) {
   const inChart = new Set(dots.map(dot => dot.code));
   const colors = new Map();
   if (inChart.has(focus.code)) colors.set(focus.code, COLORS.focus);
@@ -1002,28 +1069,34 @@ function highlightedColors(dots, focus) {
   }
   const mostCoveredFirst = [...totalCoverage.keys()].sort((a, b) => totalCoverage.get(b) - totalCoverage.get(a));
   const mostCovered = mostCoveredFirst.slice(0, STARTING_COLORS - colors.size);
-  for (const [index, code] of mostCovered.entries()) colors.set(code, OTHER_HIGHLIGHT_COLORS[index]);
+  const keptColors = new Set(mostCovered.map(code => colorsBefore.get(code)));
+  const freeColors = OTHER_HIGHLIGHT_COLORS.filter(color => !keptColors.has(color));
+  for (const code of mostCovered) colors.set(code, colorsBefore.get(code) ?? freeColors.shift());
   return colors;
 }
 
-// What a dot means, in words, over the chart. Unseen behind it is the longest of all the
-// dots' sentences, so the chart under it doesn't move as it changes.
-function showSentence(dot, longestSentence, pinned, benchmarkDisplaySettings) {
+// What a dot means, in words, over the chart. Unseen behind it is as long a sentence as
+// it can be (in dashboard.html), so the chart under it doesn't move as it changes.
+function showSentence(dot, pinned, benchmarkDisplaySettings) {
   const element = document.getElementById("gaps-dots-sentence");
+  const room = element.querySelector(".room");
   if (!dot) {
-    element.replaceChildren();
+    element.replaceChildren(room);
     return;
   }
   element.style.setProperty("--country-color", pinned.get(dot.code) ?? FOREGROUND);
-  element.replaceChildren(longestSentence, sentenceAbout(dot, benchmarkDisplaySettings));
+  element.replaceChildren(room, sentenceAbout(dot, benchmarkDisplaySettings));
 }
 
-function findLongestSentence(dots, benchmarkDisplaySettings) {
-  const sentences = dots.map(dot => sentenceAbout(dot, benchmarkDisplaySettings));
-  const longest = sentences.reduce((a, b) => (b.textContent.length > a.textContent.length ? b : a), sentences[0]);
-  longest?.classList.add("room");
-  longest?.setAttribute("aria-hidden", "true");
-  return longest;
+// Unseen in the sentence's place, before the data's there, a sentence as long as the chart's
+// get, so the card's the same height whichever dot it's about and whichever choices are made:
+// a name and a multiple as long as most in the chart, in the longer way a gap's put.
+export function reserveSentenceRoom() {
+  const standIn = { nameInSentence: "the Philippines", gap: distanceFromLine(1 / 100), isLastMonths: true };
+  const room = sentenceAbout(standIn, BENCHMARK_DISPLAY_SETTINGS.composite);
+  room.className = "room";
+  room.setAttribute("aria-hidden", "true");
+  document.getElementById("gaps-dots-sentence").replaceChildren(room);
 }
 
 // "In 2026, Israel got 11× its expected coverage, based on its GDP."
@@ -1078,6 +1151,11 @@ function drawCountryNames(codes, names, focus, { onClick }) {
   }
   document.getElementById("gaps-dots-countries").replaceChildren(heading, list);
   return buttons;
+}
+
+// A dot's country and year, to find it again in the next drawing.
+function pictureKey(dot) {
+  return `${dot.code} ${dot.yearIndex}`;
 }
 
 // Places the dots for a chart showing as far as the edge either way: one past
@@ -1649,7 +1727,8 @@ function countryPoints(chart, code) {
   for (const [index, dot] of chart.data.datasets[0].data.entries()) {
     if (dot.code !== code) continue;
     const { x, y } = elements[index];
-    const lineY = dot.isPastEdge ? chart.scales.y.getPixelForValue(dot.gap) : y;
+    // Where it's moving into place, as far as it's got (see moveIntoPlace).
+    const lineY = dot.isPastEdge ? chart.scales.y.getPixelForValue(dot.lineGap ?? dot.gap) : y;
     points.push({ dot, element: elements[index], yearIndex: dot.yearIndex, x, y, lineY });
   }
   return points.sort((a, b) => a.yearIndex - b.yearIndex);
