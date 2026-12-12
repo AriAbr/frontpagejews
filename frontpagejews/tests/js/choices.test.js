@@ -47,16 +47,23 @@ describe("choicesQuery", () => {
   test("gives the choices back to choicesFromUrl unchanged", () => {
     const choices = { selectedOutlets: ["bbc"], benchmark: "gdp", pickedCountries: ["RUS", "GBR"] };
 
-    assert.deepEqual(choicesFromUrl(choicesQuery(choices), data), choices);
+    assert.deepEqual(choicesFromUrl(choicesQuery(choices, data), data), choices);
   });
 
   test("writes the countries as a readable list, after the outlets", () => {
     const choices = { selectedOutlets: ["bbc"], benchmark: "gdp", pickedCountries: ["RUS", "GBR"] };
 
-    assert.equal(choicesQuery(choices), "?by=gdp&outlet=bbc&countries=RUS,GBR");
+    assert.equal(choicesQuery(choices, data), "?by=gdp&outlet=bbc&countries=RUS,GBR");
   });
 
   test("leaves the countries out until some are picked", () => {
-    assert.equal(choicesQuery({ selectedOutlets: ["bbc"], benchmark: "gdp", pickedCountries: null }), "?by=gdp&outlet=bbc");
+    assert.equal(choicesQuery({ selectedOutlets: ["bbc"], benchmark: "gdp", pickedCountries: null }, data), "?by=gdp&outlet=bbc");
+  });
+
+  test("leaves out the default benchmark and every outlet, so the defaults are just ?", () => {
+    const allOutlets = Object.keys(data.outlets);
+
+    assert.equal(choicesQuery({ selectedOutlets: allOutlets, benchmark: "composite", pickedCountries: null }, data), "?");
+    assert.equal(choicesQuery({ selectedOutlets: allOutlets, benchmark: "composite", pickedCountries: ["RUS"] }, data), "?countries=RUS");
   });
 });
