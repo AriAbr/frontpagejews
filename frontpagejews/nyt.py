@@ -48,6 +48,9 @@ SEARCH_PAGE_SIZE = 10
 # Search's last page for a query: pages go from 0 to 100, so 1,010 results
 # (the docs say 1,000, but page 100 works).
 LAST_SEARCH_PAGE = 100
+# The last day fetched. The NYT is shutting down its APIs, deleting keys from
+# 2027-01-04, so its counts end with 2026, a whole year.
+LAST_DAY = date(2026, 12, 31)
 # The NYT's domain, so a day file looks like a GDELT one.
 DOMAIN = "nytimes.com"
 # 5 calls a minute, so at least 12 seconds apart; one more to be safe.

@@ -11,7 +11,7 @@ up over the days it has data for (see `has_data`).
 
 from datetime import UTC, datetime, timedelta
 
-from frontpagejews import benchmarks, gdelt, nyt
+from frontpagejews import benchmarks, gdelt
 from frontpagejews.countries import CODES_TAKING_THE, country_name
 from frontpagejews.news_coverage import (
     HOME_COUNTRIES,
@@ -63,35 +63,20 @@ def with_merged_israel_figures(figures):
 
 
 def load_country_set_mentions_by_outlet(days):
-    """Each day's mentions per country set, per outlet, as the page reads them.
-
-    The NYT is left out of a day it has no complete count for (not fetched
-    yet, or more articles than Search could read), so the page knows it has
-    no data that day, rather than none of its articles naming a country.
-    """
+    """Each day's mentions per country set, per outlet, as the page reads them."""
     loaded_days = []
     for day in days:
-        day_summaries_by_source = {"gdelt": gdelt.load_day(day), "nyt": load_complete_nyt_day(day)}
+        day_summary = gdelt.load_day(day)
         country_set_mentions_by_outlet = {}
-        for slug, outlet in OUTLETS.items():
-            day_summary = day_summaries_by_source[outlet.source]
-            if day_summary is None:
-                continue
-            country_set_mentions_by_outlet[slug] = with_merged_israel_mentions(
-                outlet_country_set_mentions(day_summary, slug)
-            )
+        if day_summary is not None:
+            for slug in OUTLETS:
+                country_set_mentions_by_outlet[slug] = with_merged_israel_mentions(
+                    outlet_country_set_mentions(day_summary, slug)
+                )
         loaded_days.append(
             {"date": day.isoformat(), "country_set_mentions_by_outlet": country_set_mentions_by_outlet}
         )
     return loaded_days
-
-
-def load_complete_nyt_day(day):
-    """The NYT's cached summary for a day, or None if it has none or it's incomplete."""
-    day_summary = nyt.load_day(day)
-    if day_summary is None or nyt.is_incomplete(day_summary):
-        return None
-    return day_summary
 
 
 def cached_past_years():
@@ -178,7 +163,7 @@ def period_country_set_mentions(days):
     for day in days:
         for slug, country_set_mentions in day["country_set_mentions_by_outlet"].items():
             foreign_mentions = without_home_countries(country_set_mentions)
-            if not has_data(foreign_mentions, OUTLETS[slug].source):
+            if not has_data(foreign_mentions):
                 continue
             period_mentions = country_set_mentions_by_outlet.setdefault(slug, {})
             for country_set_key, mention_count in foreign_mentions.items():
@@ -253,17 +238,13 @@ def site_data(shown_periods):
     }
 
 
-def has_data(country_set_mentions, source):
+def has_data(country_set_mentions):
     """Whether an outlet's mentions on a day are data to go by. GDELT doesn't say
-    when it's missing an outlet's articles, so a GDELT outlet with fewer than
+    when it's missing an outlet's articles, so an outlet with fewer than
     MIN_MENTIONS_PER_DAY mentions of countries is taken to be missing them:
-    GDELT's outages, the NY Post's 2020-23 gap. The NYT's days are complete or
-    left out (see `load_country_set_mentions_by_outlet`), so the mentions it has
-    are all there were, however few."""
+    GDELT's outages, the NY Post's 2020-23 gap."""
     mention_count = sum(
         mention_count * len(country_set_key.split(","))
         for country_set_key, mention_count in country_set_mentions.items()
     )
-    if source == "gdelt":
-        return mention_count >= MIN_MENTIONS_PER_DAY
-    return mention_count > 0
+    return mention_count >= MIN_MENTIONS_PER_DAY

@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 import pytest
 from django.core.management import call_command
 
-from frontpagejews import benchmarks, gdelt, nyt, site_data, views
+from frontpagejews import benchmarks, gdelt, site_data, views
 
 
 def cache_day(day, country_sets_by_domain, fetched_at=None):
@@ -20,19 +20,6 @@ def cache_day(day, country_sets_by_domain, fetched_at=None):
         summary["fetched_at"] = fetched_at
     path = gdelt.cache_path(date.fromisoformat(day))
     path.parent.mkdir(exist_ok=True)
-    path.write_text(json.dumps(summary))
-
-
-def cache_nyt_day(day, country_set_counts, complete=True):
-    """Cache one day's NYT summary, e.g. {"ISR": 3, "ISR,USA": 1}."""
-    domains = {
-        nyt.DOMAIN: {"articles": sum(country_set_counts.values()), "country_sets": country_set_counts}
-    }
-    summary = {"date": day, "domains": domains, "source": "search"}
-    if not complete:
-        summary["complete"] = False
-    path = nyt.cache_path(date.fromisoformat(day))
-    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(summary))
 
 
@@ -102,35 +89,11 @@ def describe_site_data():
 
         assert "abc" not in last_12_months_mentions()
 
-    def test_gives_the_nyts_mentions_from_its_own_day_files_however_few():
-        cache_day("2026-09-22", {"abcnews.go.com": {"ISR": 10}})
-        cache_nyt_day("2026-09-22", {"ISR": 2, "CHN,ISR": 1})
-
-        assert last_12_months_mentions()["nyt"] == {"ISR": 3, "CHN": 1}
-
-    def test_leaves_out_the_nyt_on_a_day_it_has_not_fetched():
-        cache_day("2026-09-22", {"abcnews.go.com": {"ISR": 10}})
-
-        assert "nyt" not in last_12_months_mentions()
-
-    def test_leaves_out_the_nyt_on_a_day_it_could_not_read_all_of():
-        cache_day("2026-09-22", {"abcnews.go.com": {"ISR": 10}})
-        cache_nyt_day("2026-09-22", {"ISR": 2}, complete=False)
-
-        assert "nyt" not in last_12_months_mentions()
-
     def test_counts_gaza_and_the_west_bank_as_israel():
         """An article about two or all three counts once"""
         cache_day("2026-09-22", {"abcnews.go.com": {"ISR,XGZ": 3, "XGZ,XWB": 3, "CHN,XWB": 3, "ISR": 3}})
 
         assert last_12_months_mentions()["abc"] == {"ISR": 12, "CHN": 3}
-
-    def test_counts_the_nyts_palestine_as_israel():
-        """The NYT tags Gaza and the West Bank as Palestine"""
-        cache_day("2026-09-22", {"abcnews.go.com": {"ISR": 10}})
-        cache_nyt_day("2026-09-22", {"ISR,PSE": 2, "PSE": 1, "CHN": 1})
-
-        assert last_12_months_mentions()["nyt"] == {"ISR": 3, "CHN": 1}
 
     def test_adds_palestines_figures_to_israels():
         """The World Bank's Palestine covers Gaza and the West Bank"""

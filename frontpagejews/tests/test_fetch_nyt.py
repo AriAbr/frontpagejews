@@ -38,6 +38,17 @@ def describe_fetch_nyt_command():
         assert fetch_days.call_args.args[0] == [date(2026, 10, 3), date(2026, 10, 4)]
         assert "2 days already cached" in out.getvalue()
 
+    def test_stops_at_the_nyts_last_day(mocker, settings):
+        settings.NYT_API_KEY = "key"
+        settings.GEONAMES_USERNAME = "user"
+        mocker.patch.object(nyt, "LAST_DAY", date(2026, 10, 2))
+        mocker.patch.object(nyt, "load_day", return_value=None)
+        fetch_days = mocker.patch.object(nyt, "fetch_days", return_value=[])
+
+        call_command("fetch_nyt", "--start", "2026-10-01", "--end", "2026-10-04", stdout=io.StringIO())
+
+        assert fetch_days.call_args.args[0] == [date(2026, 10, 1), date(2026, 10, 2)]
+
     def test_tries_an_incomplete_day_again(mocker, settings):
         settings.NYT_API_KEY = "key"
         settings.GEONAMES_USERNAME = "user"

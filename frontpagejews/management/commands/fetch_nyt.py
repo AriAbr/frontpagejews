@@ -27,7 +27,10 @@ class Command(BaseCommand):
         parser.add_argument(
             "--end",
             type=date.fromisoformat,
-            help="Last day to fetch, as YYYY-MM-DD (default: yesterday, the last finished day)",
+            help=(
+                "Last day to fetch, as YYYY-MM-DD (default: yesterday, the last finished day); "
+                "never past the NYT's last day (see nyt.LAST_DAY)"
+            ),
         )
         parser.add_argument(
             "--refresh", action="store_true", help="Rebuild days that are already cached"
@@ -52,9 +55,10 @@ class Command(BaseCommand):
             return
         yesterday = datetime.now(UTC).date() - timedelta(days=1)
         end = end or yesterday
-        start = start or end - timedelta(days=days - 1)
         if end > yesterday:
             raise CommandError(f"--end {end} is not over yet; the last finished day is {yesterday}")
+        end = min(end, nyt.LAST_DAY)
+        start = start or end - timedelta(days=days - 1)
         if start > end:
             raise CommandError(f"--start {start} is after --end {end}")
 
