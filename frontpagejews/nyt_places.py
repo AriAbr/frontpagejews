@@ -28,6 +28,7 @@ NYT_COUNTRY_CODES = {
     "Congo, Democratic Republic of": "COD",
     "Congo, Democratic Republic of (Congo-Kinshasa)": "COD",
     "Democratic Republic of Congo": "COD",
+    "Democratic Republic of the Congo": "COD",
     "Congo, Republic of (Congo-Brazzaville)": "COG",
     "Curacao": "CUW",
     "Czech Republic": "CZE",
@@ -52,6 +53,7 @@ NYT_COUNTRY_CODES = {
     "St Vincent and the Grenadines": "VCT",
     "Swaziland": "SWZ",
     "Turkey": "TUR",
+    "United Kingdom": "GBR",
 }
 
 # US states, by name and by the NYT's abbreviation.

@@ -18,6 +18,10 @@ def describe_place_country():
     def test_finds_a_country_by_the_nyts_name_for_it(gazetteer):
         assert place_country("Great Britain", gazetteer) == "GBR"
 
+    def test_finds_a_country_the_site_shortens_by_its_full_name(gazetteer):
+        assert place_country("United Kingdom", gazetteer) == "GBR"
+        assert place_country("Democratic Republic of the Congo", gazetteer) == "COD"
+
     def test_ignores_capitals(gazetteer):
         """Older tags are sometimes in capitals"""
         assert place_country("AFGHANISTAN", gazetteer) == "AFG"
