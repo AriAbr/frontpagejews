@@ -45,5 +45,11 @@ export const BENCHMARK_DISPLAY_SETTINGS = {
     noun: "conflict deaths",
     shortShare: "share of conflict deaths",
     formatFigure: compact,
+    // Most countries have next to none, unlike people or dollars, and under this
+    // many in a year, a country's multiple says nothing: 3 deaths or 30 makes it
+    // ten times as big. So the gaps by year put those years in a section of
+    // their own, over the chart, without a multiple. It's UCDP's own line for
+    // what counts as an armed conflict.
+    fewestForAMultiple: 25,
   },
 };

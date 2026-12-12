@@ -27,35 +27,36 @@ export function multipleLabel(multiple) {
 //   over-covered*        1.9×          under-covered*       3.3×
 //
 // The shares to one decimal, or under 1%, to two figures, so a share like
-// 0.0021% of conflict deaths doesn't read as 0.0%. With none of the
-// benchmark there's nothing to divide by, so the result is N/A, and the note
+// 0.0021% of conflict deaths doesn't read as 0.0%. With too little of the
+// benchmark for a multiple to say anything, the result is N/A, and the note
 // says why:
 //
 //   share of coverage           5.2%
 //                             ÷
-//   share of conflict deaths      0%
+//   share of conflict deaths  0.0021%
 //                             ──────
 //   over-covered*               N/A
-//   * No conflict deaths to divide by
+//   * Fewer than 25 conflict deaths
 //
 // benchmarkFigure: the country's own figure, as text, put after the
 // benchmark's label: "share of population (9.4M)".
 // roundingNote: the note under the result, in place of the usual one.
+// noMultipleNote: in place of the result, why there's none, or null if there is one.
 export function multipleEquation(
   { mentionsPercentage, benchmarkPercentage, multiple },
   benchmarkDisplaySettings,
-  { benchmarkFigure = null, coverageLabel = "share of coverage", benchmarkLabel = benchmarkDisplaySettings.shortShare, roundingNote } = {},
+  { benchmarkFigure = null, coverageLabel = "share of coverage", benchmarkLabel = benchmarkDisplaySettings.shortShare, roundingNote, noMultipleNote = null } = {},
 ) {
   if (benchmarkFigure !== null) benchmarkLabel += ` (${benchmarkFigure})`;
   const coverage = { number: shareForDivision(mentionsPercentage), label: coverageLabel };
   const benchmark = { number: shareForDivision(benchmarkPercentage), label: benchmarkLabel };
-  if (!Number.isFinite(multiple)) {
+  if (noMultipleNote !== null) {
     return equationElements({
       top: coverage,
       bottom: benchmark,
       operator: "÷",
       result: { sign: "", number: "N/A", unit: null, label: "over-covered" },
-      note: `* No ${benchmarkDisplaySettings.noun} to divide by`,
+      note: noMultipleNote,
     });
   }
   const isOver = multiple >= 1;
