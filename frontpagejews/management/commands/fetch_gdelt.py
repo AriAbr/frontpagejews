@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime, timedelta
 from django.core.management.base import BaseCommand, CommandError
 
 from frontpagejews import gdelt
-from frontpagejews.news_coverage import DAYS_SHOWN
+from frontpagejews.news_coverage import LAST_12_MOS_DAYS
 
 
 class Command(BaseCommand):
@@ -13,7 +13,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--days",
             type=int,
-            default=DAYS_SHOWN,
+            default=LAST_12_MOS_DAYS,
             help="How many days back from --end to fetch (default: as many as the site shows)",
         )
         parser.add_argument(

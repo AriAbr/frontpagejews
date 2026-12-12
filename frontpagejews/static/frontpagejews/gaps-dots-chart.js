@@ -1,0 +1,1190 @@
+// All time's gaps, year by year: a line per country, each year as far from the expected
+// line as its coverage is from expected, by multiple. The countries with a color, and the
+// hovered one, have a dot in each year. The rest, in gray, are there to show where most
+// countries are, which their lines do without the clutter of dots.
+//
+// Only the countries at MIN_PERCENTAGE or more of the coverage or the benchmark in at
+// least one of the years are in it, in every year they have a gap, and Israel: the
+// smaller ones' gaps swing from year to year, crowding the chart with a
+// noisy story.
+//
+// Over the chart, a sentence says what one dot means: "In 2026, Israel got 11× its
+// expected coverage, based on its population, GDP and conflict deaths." It opens on Israel's latest dot, and
+// then stays on the last dot hovered, so there's always an example of how to read the
+// chart. That dot always has a small label, with its gap, and is bigger, and its year's
+// picked out on the axis.
+//
+// Under the chart, in the same card, is a button to zoom.
+//
+// Four countries have a color: Israel and the three most covered, so it's not too much to
+// take in at once (see highlightedColors). Hovering one of a country's dots grows its dots
+// in every year, white if it has no color. A country's dots in back-to-back years are
+// joined by a line under them, faint for the gray, in its color for the rest; a year
+// without a dot leaves a break. Each colored country, and the hovered one, has its name
+// at the end of its line.
+//
+// Moving along a country's line takes it from year to year. The pointer can go to the
+// panel without the lines it crosses taking over, unless it slows down.
+//
+// On a phone, the years keep a readable distance from each other and the chart
+// scrolls sideways, starting at the latest, with the left axis staying in view. A
+// tap picks a dot.
+//
+// The multiples are in the gaps chart's steps, not on a log scale, so one
+// country far out (Ethiopia at 85× under in 2022) would squeeze every other
+// into a strip by the line. So the chart opens showing 12× either way, on that same
+// straight scale: a line going further fades out at the edge, and
+// if the country has a color or is hovered, each year's figure is there ("↓ 85×"). A button under the chart zooms out to every gap's true size, and
+// back.
+import { ANIMATION, axisWidth, BACKGROUND, COLORS, drawArrow, fadeScrollEdges, FOREGROUND, pinnedAxis } from "./chart-common.js";
+import { drawingSignal, untilNextDrawing } from "./drawing.js";
+import { LAST_MONTHS } from "./formats.js";
+import { distanceFromLine, multipleLabel } from "./multiples.js";
+
+// The coverage or benchmark percentage a country needs in any one year to be in the chart.
+const MIN_PERCENTAGE = 0.02;
+// For the countries other than Israel, in this order: checked with the dataviz palette
+// validator against the page's background, next to Israel's color, for color blindness too.
+const OTHER_HIGHLIGHT_COLORS = ["#00a888", "#9887ef", "#e24d8b", "#0aac23"];
+// How many countries have one.
+const STARTING_COLORS = 4;
+const PINNED_DOT_RADIUS = 4;
+const HOVERED_GRAY_DOT_RADIUS = 4.5;
+// For a gray country's year with none before or after it, so with no line to show it.
+const LONE_DOT_RADIUS = 2;
+const LONE_DOT_COLOR = "#6f6963";
+// How far apart two dots must be, in pixels, to sit side by side rather
+// than one nudged off the other; how far a nudge moves a dot, in years; and the
+// furthest it can end up from its year, so it's plain which one it's in.
+const DOT_ROOM = 7;
+const NUDGE = 0.06;
+const MAX_NUDGED = 0.18;
+// The chart's plot height, near enough, in pixels (.chart.gaps-dots in
+// dashboard.css), to tell how close two dots will be drawn.
+const PLOT_HEIGHT = 300;
+// The left axis's width, in pixels: enough for "Expected".
+const Y_AXIS_WIDTH = 60;
+// From the line to the first number either way, so there are only a few.
+const MIN_LINE_SPACING = 40;
+// The arrows over and under "Expected", and how far they are from its middle, in pixels.
+const EXPECTED_ARROW_LENGTH = 9;
+const EXPECTED_ARROW_DISTANCE = 17;
+// From the left axis to the first year's middle, in pixels: enough for the year when it's
+// picked out (see yearBadge).
+const FIRST_YEAR_ROOM = 22;
+// The least room for a year, in pixels: enough for "Last 12 mos", picked out, beside "2025".
+// Where the years don't have it, the chart scrolls sideways.
+const MIN_YEAR_WIDTH = 64;
+// How much bigger the hovered country's dots grow, and how fast.
+const HOVER_GROWTH = 2;
+const HOVER_GROWTH_MS = 200;
+// How long zooming out takes, and back.
+const ZOOM_MS = 500;
+// The lines joining a country's dots: faint and thin for a gray country.
+const GRAY_LINE_COLOR = "#a8a29e59";
+const GRAY_LINE_WIDTH = 0.7;
+const COLORED_LINE_WIDTH = 1.5;
+// How far from the plot's edge a line running off it starts to fade, in pixels.
+const EDGE_FADE = 60;
+// The names at the lines' ends: this size, this far from the last dot, at least this far
+// apart up and down, with this much room for them from the middle of the last year to the
+// chart's edge: enough for "Afghanistan". A longer one wraps.
+const END_LABEL_FONT_SIZE = 11;
+const END_LABEL_GAP = 6;
+const END_LABEL_SPACING = 13;
+const END_LABEL_ROOM = 84;
+const MAX_END_LABEL_LINES = 3;
+// Dotted and faint, so they don't look like more of the gray countries' lines.
+const GRID_COLOR = "#a8a29e40";
+const GRID_DASH = [1, 5];
+// Grid lines at least this far apart, in pixels, so their labels don't run
+// into each other.
+const MIN_GRID_SPACING = 18;
+// The arrows on the edge, for the dots past it: their length, and the room around
+// them and their figure, in pixels.
+const EDGE_ARROW_LENGTH = 9;
+const EDGE_ARROW_GAP = 3;
+// Room above and below the furthest dots, in steps (see MULTIPLES).
+const AXIS_PADDING = 0.5;
+// What the pointer hovers, in pixels. Within the first of these of the hovered
+// country's line, it stays hovered, unless the pointer stops right on another's
+// dot, within the second. Moving along the line, it can stray as far as the third,
+// so the next year's dot is easy to get to. Otherwise, it's the nearest dot within
+// reach, or else the nearest line within the last.
+const KEEP_HOVERED_DISTANCE = 14;
+const ON_DOT_DISTANCE = 6;
+const ALONG_LINE_DISTANCE = 28;
+const DOT_REACH = 12;
+const VISIBLE_DOT_HEAD_START = 3;
+const LINE_HIT_DISTANCE = 4;
+// A finger's less exact.
+const TAP_REACH = 24;
+// The pointer only picks another country once it slows to this speed, in pixels
+// a millisecond, over the last moment; or stops, sending no more moves, for this
+// long. Heading for the panel, even a slow move isn't picking, down to the second
+// speed.
+const SLOW_SPEED = 0.25;
+const SLOW_SPEED_TOWARD_PANEL = 0.06;
+const SPEED_WINDOW_MS = 80;
+const SETTLE_MS = 100;
+// How long a dot stays hovered once the pointer's off it, to get to the panel.
+const LET_GO_MS = 150;
+// In a window narrower than this, the label at the panel's dot is on two lines.
+const NARROW_WINDOW_WIDTH = 700;
+// The label at the panel's dot: its text's height, the room around its text, and
+// how far it is from the dot's edge, in pixels.
+const DOT_LABEL_LINE_HEIGHT = 15;
+const DOT_LABEL_PADDING = 5;
+const DOT_LABEL_GAP = 7;
+// How many points along a line, from a year to the next, are checked for being under
+// a label.
+const POINTS_PER_YEAR = 12;
+// The panel's year on the axis: its size, in pixels.
+const YEAR_BADGE_PADDING = 6;
+const YEAR_BADGE_HEIGHT = 18;
+
+// A gap by multiple, in the gaps chart's steps (see distanceFromLine), so it
+// reads the same in both: 2× and 1/2 one step from the line, 5× and 1/5 four.
+// gap: a country's gap in the year from its measures, or null where there's
+// no telling (no benchmark, or no coverage).
+// edge: how far the chart opens showing, either way.
+// gridValues: where the grid lines may go, nearest the line first, either way.
+// figureLabel: a gap as a figure, on the axis, and beside a dot.
+const MULTIPLES = {
+  gap: country => {
+    if (country.benchmarkPercentage === 0 || country.mentionsPercentage === 0) return null;
+    return distanceFromLine(country.mentionsPercentage / country.benchmarkPercentage);
+  },
+  // 12× either way: room for most countries, with the 10× grid line inside,
+  // so ones just past 10× needn't become arrows.
+  edge: 11,
+  gridValues: [2, 5, 10, 20, 50, 100, 200, 500, 1000].map(multiple => multiple - 1),
+  figureLabel: steps => multipleLabel(multipleOf(steps)),
+};
+
+// The multiple a number of steps from the line stands for (see
+// distanceFromLine): 1 step is 2×, -1 is 1/2.
+function multipleOf(steps) {
+  return steps >= 0 ? steps + 1 : 1 / (1 - steps);
+}
+
+// years: from measuresByYear in chart-data.js, the last of them the last 12 months.
+export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focus }) {
+  const canvas = document.getElementById("gaps-dots-chart");
+  Chart.getChart(canvas)?.destroy();
+  let hoveredCode = null;
+
+  // Every country's dots, those in the chart picked out below.
+  const allDots = [];
+  for (const [yearIndex, year] of years.entries()) {
+    for (const country of year.measures) {
+      const gap = MULTIPLES.gap(country);
+      if (gap === null) continue;
+      allDots.push({
+        x: yearIndex,
+        y: gap,
+        gap,
+        yearIndex,
+        code: country.code,
+        name: names[country.code] ?? country.code,
+        nameInSentence: country.nameInSentence,
+        year: year.year,
+        isLastMonths: year.year === LAST_MONTHS,
+        mentionsPercentage: country.mentionsPercentage,
+        benchmarkPercentage: country.benchmarkPercentage,
+        benchmarkFigure: country.benchmarkFigure,
+      });
+    }
+  }
+  const passesCutoff = country => country.code === focus.code || country.benchmarkPercentage >= MIN_PERCENTAGE || country.mentionsPercentage >= MIN_PERCENTAGE;
+  const bigEnoughInAnyYear = new Set(years.flatMap(year => year.measures.filter(passesCutoff)).map(country => country.code));
+  const dots = allDots.filter(dot => bigEnoughInAnyYear.has(dot.code));
+  const inChart = new Set(dots.map(dot => dot.code));
+  const pinned = highlightedColors(dots, focus);
+
+  for (const countryDots of Map.groupBy(dots, dot => dot.code).values()) {
+    // In order of year, as the dots are.
+    countryDots.at(-1).isLast = true;
+    const yearIndexes = new Set(countryDots.map(dot => dot.yearIndex));
+    for (const dot of countryDots) dot.isAlone = !yearIndexes.has(dot.yearIndex - 1) && !yearIndexes.has(dot.yearIndex + 1);
+  }
+  let isZoomedOut = false;
+  // How far the chart shows either way, on its way from one to the other while zooming.
+  let shownEdge = MULTIPLES.edge;
+  let zoomFrame = null;
+  const openingRange = placeDots(dots, shownEdge, pinned);
+
+  const longestSentence = findLongestSentence(dots, benchmarkDisplaySettings);
+
+  // The dot the panel's for: to start with, Israel's latest, or if it isn't in the chart,
+  // any country's, and then the last one hovered. Undefined if there are no dots.
+  const latestDotOf = code => dots.findLast(dot => dot.code === code);
+  let panelDot = latestDotOf(focus.code) ?? dots.at(-1);
+  // That dot while it's hovered, or its line, or the panel, or else null.
+  let hoveredDot = null;
+
+  // A country without a color is white while it's hovered, and while the sentence is about it.
+  const isHoveredOrInSentence = code => code === hoveredCode || code === panelDot?.code;
+  const colorOf = code => pinned.get(code) ?? (isHoveredOrInSentence(code) ? FOREGROUND : null);
+  const dotColor = context => colorOf(context.raw.code) ?? LONE_DOT_COLOR;
+  const dotRadius = context => {
+    const dot = context.raw;
+    const isHovered = dot.code === hoveredCode;
+    // It has an arrow instead (see pastEdgeLabels).
+    if (dot.isPastEdge) return 0;
+    if (pinned.has(dot.code)) return PINNED_DOT_RADIUS + (isHovered || dot === panelDot ? HOVER_GROWTH : 0);
+    if (dot === panelDot) return PINNED_DOT_RADIUS + HOVER_GROWTH;
+    if (isHoveredOrInSentence(dot.code)) return HOVERED_GRAY_DOT_RADIUS;
+    return dot.isAlone ? LONE_DOT_RADIUS : 0;
+  };
+
+  // What the plugins below draw by, set before the chart's first drawn: without
+  // animation, as when a choice changes, that's while it's being made.
+  const drawingState = {
+    id: "drawingState",
+    beforeInit(newChart) {
+      newChart.$lineColor = colorOf;
+      newChart.$isPinned = code => pinned.has(code);
+      newChart.$isInFront = dot => colorOf(dot.code) !== null;
+      newChart.$hoveredCode = null;
+      newChart.$panelDot = panelDot;
+      newChart.$endLabels = [];
+    },
+  };
+
+  const scrollArea = document.getElementById("gaps-dots-scroll");
+  const panel = document.getElementById("gaps-dots-panel");
+  // Kept as the panel's drawn again around it.
+  const zoomButton = document.getElementById("gaps-dots-zoom");
+  // Before the chart's drawn, so it's laid out at its width.
+  setChartWidth(scrollArea, years.length);
+
+  const chart = new Chart(canvas, {
+    type: "scatter",
+    plugins: [drawingState, yAxisLabels, pinnedAxis(document.getElementById("gaps-dots-y-axis")), linesBetweenYears, pinnedAndHoveredInFront, pastEdgeLabels, endLabels, yearBadge, panelDotLabel],
+    data: {
+      datasets: [
+        {
+          data: dots,
+          // The last year's are on the plot's edge.
+          clip: false,
+          backgroundColor: dotColor,
+          borderColor: dotColor,
+          pointRadius: dotRadius,
+        },
+      ],
+    },
+    options: {
+      maintainAspectRatio: false,
+      layout: { padding: { right: END_LABEL_ROOM } },
+      animation: ANIMATION,
+      // Hovering grows the dots quickly, with nothing else moving.
+      transitions: {
+        growHovered: { animation: { duration: HOVER_GROWTH_MS } },
+      },
+      // The pointer's followed below instead.
+      events: [],
+      scales: {
+        x: yearsAxis(years),
+        y: {
+          ...openingRange,
+          border: { display: false, dash: context => (context.tick.value === 0 ? [] : GRID_DASH) },
+          afterFit: scale => {
+            scale.width = Y_AXIS_WIDTH;
+          },
+          // Written by yAxisLabels instead, centered.
+          ticks: { stepSize: 1, callback: () => "" },
+          afterBuildTicks: scale => {
+            scale.ticks = spacedGridValues(scale, MULTIPLES.gridValues).map(value => ({ value }));
+          },
+          grid: {
+            drawTicks: false,
+            color: context => (context.tick.value === 0 ? "#a8a29e" : GRID_COLOR),
+          },
+        },
+      },
+      plugins: {
+        // The names at the lines' ends are its legend.
+        legend: { display: false },
+      },
+    },
+  });
+  const resizeObserver = new ResizeObserver(() => {
+    setChartWidth(scrollArea, years.length);
+    fadeScrollEdges(scrollArea);
+  });
+  resizeObserver.observe(scrollArea);
+  untilNextDrawing(() => resizeObserver.disconnect());
+  scrollArea.addEventListener(
+    "scroll",
+    () => fadeScrollEdges(scrollArea),
+    { signal: drawingSignal(), passive: true },
+  );
+
+  // The pointer's moves over the last moment, over the chart, what to do
+  // once it stops, and letting go of the hovered dot once it's been off it a moment.
+  let recentMoves = [];
+  let settleTimer = null;
+  let letGoTimer = null;
+  // The pointer on the panel hovers its dot.
+  panel.addEventListener(
+    "pointerenter",
+    event => {
+      if (event.pointerType === "touch") return;
+      clearTimeout(settleTimer);
+      hoverDot(panelDot);
+    },
+    { signal: drawingSignal() },
+  );
+  panel.addEventListener(
+    "pointerleave",
+    event => {
+      if (event.pointerType !== "touch") letGoSoon();
+    },
+    { signal: drawingSignal() },
+  );
+  // A finger leaves by tapping something else.
+  document.addEventListener(
+    "pointerdown",
+    event => {
+      if (event.target !== canvas && !event.target.closest?.("#gaps-dots-panel")) setHovered(null);
+    },
+    { signal: drawingSignal() },
+  );
+  drawSentenceAndPanel();
+  showZoomButton();
+
+  // The zoom button, if any dot's past the edge: zooming out to show
+  // them all where they really are, or back.
+  function showZoomButton() {
+    const furthestGap = Math.max(0, ...dots.map(dot => Math.abs(dot.gap)));
+    zoomButton.hidden = furthestGap <= MULTIPLES.edge;
+    if (zoomButton.hidden) return;
+
+    const showLabel = () => {
+      const label = isZoomedOut ? "Zoom in" : "Zoom out";
+      zoomButton.setAttribute("aria-label", label);
+      zoomButton.title = label;
+      zoomButton.replaceChildren(zoomIcon(isZoomedOut));
+    };
+    showLabel();
+    zoomButton.onclick = () => {
+      isZoomedOut = !isZoomedOut;
+      showLabel();
+      zoomTo(isZoomedOut ? furthestGap : MULTIPLES.edge);
+    };
+  }
+
+  // Zooms the scale itself, a little each frame, so the axis, the dots and the lines running
+  // off the chart move together. By the same factor each time, so it's as fast at the
+  // start as at the end, however far it goes.
+  function zoomTo(edge) {
+    cancelAnimationFrame(zoomFrame);
+    const startEdge = shownEdge;
+    const startXs = dots.map(dot => dot.x);
+    placeDots(dots, edge, pinned);
+    const endXs = dots.map(dot => dot.x);
+    const duration = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : ZOOM_MS;
+    const startTime = performance.now();
+    const step = now => {
+      const time = duration === 0 ? 1 : Math.min(1, Math.max(0, now - startTime) / duration);
+      const eased = time * time * (3 - 2 * time);
+      shownEdge = time === 1 ? edge : startEdge * (edge / startEdge) ** eased;
+      Object.assign(chart.options.scales.y, placeDots(dots, shownEdge, pinned));
+      // The nudges off each other glide too, rather than changing with each frame's scale.
+      if (time < 1) {
+        for (const [index, dot] of dots.entries()) dot.x = startXs[index] + (endXs[index] - startXs[index]) * eased;
+        zoomFrame = requestAnimationFrame(step);
+      }
+      // A dot still growing or shrinking would be moved back to where it was.
+      chart.stop();
+      chart.update("none");
+    };
+    step(startTime);
+  }
+
+  // The pointer over the chart. Moving fast, it's on its way somewhere, to
+  // another dot or to the panel, so the lines and dots it crosses don't count: it
+  // only follows the hovered country's line, from year to year, as it does at any
+  // speed while it's near that line. Elsewhere, once it slows down or stops, it
+  // hovers what's nearest, or nothing.
+  // The canvas outlives the drawing, so its listeners have to go with it.
+  const listen = (eventName, listener) => canvas.addEventListener(eventName, listener, { signal: drawingSignal(), passive: true });
+  listen("pointermove", event => {
+    // A finger moving is scrolling.
+    if (event.pointerType === "touch") return;
+    const move = moveOf(event);
+    recentMoves = withMove(recentMoves, move);
+    clearTimeout(settleTimer);
+    clearTimeout(letGoTimer);
+    const labeledDot = dotByEndLabel(chart, move);
+    if (labeledDot) {
+      if (isSlow(recentMoves, hoveredDot && panel)) hoverDot(labeledDot);
+      else settleTimer = setTimeout(() => hoverDot(labeledDot), SETTLE_MS);
+      return;
+    }
+    // Between the plot and the panel under it.
+    const isPastPlot = move.y > chart.chartArea.bottom + DOT_REACH;
+    if (isPastPlot && hoveredDot) return;
+    if (isNearHoveredLine(move)) {
+      followHoveredLine(move);
+      settleTimer = setTimeout(() => settleAt(move), SETTLE_MS);
+    } else if (isSlow(recentMoves, hoveredDot && panel)) {
+      hoverNearest(move);
+    } else {
+      followHoveredLine(move);
+      settleTimer = setTimeout(() => settleAt(move), SETTLE_MS);
+    }
+  });
+  listen("pointerleave", event => {
+    // A finger leaves by lifting, with the country still to be looked at.
+    if (event.pointerType === "touch") return;
+    clearTimeout(settleTimer);
+    recentMoves = [];
+    letGoSoon();
+  });
+  // A tap picks the dot nearest it, as moving the pointer does.
+  listen("click", event => {
+    if (event.pointerType !== "touch") return;
+    hoverNearest({ x: event.offsetX, y: event.offsetY }, TAP_REACH);
+    if (hoveredDot && isByScrollEdge(hoveredDot)) scrollToDot(hoveredDot);
+  });
+  untilNextDrawing(() => {
+    cancelAnimationFrame(zoomFrame);
+    clearTimeout(settleTimer);
+    clearTimeout(letGoTimer);
+  });
+
+  // In a moment, in case the pointer's on its way from the chart to the panel, or back.
+  function letGoSoon() {
+    clearTimeout(letGoTimer);
+    letGoTimer = setTimeout(() => setHovered(null), LET_GO_MS);
+  }
+
+  function distanceToHovered({ x, y }) {
+    return hoveredDot ? distanceToCountry(chart, hoveredDot.code, x, y) : Infinity;
+  }
+
+  // Whether the pointer's still on the hovered country's line: close to it, or
+  // a little further off but moving along it, not away.
+  function isNearHoveredLine(move) {
+    const distance = distanceToHovered(move);
+    if (distance <= KEEP_HOVERED_DISTANCE) return true;
+    if (distance > ALONG_LINE_DISTANCE) return false;
+    const first = recentMoves[0];
+    const traveled = Math.hypot(move.x - first.x, move.y - first.y);
+    return traveled > 0 && distance - distanceToHovered(first) < traveled / 2;
+  }
+
+  // Off the line, on its way to the panel, say, it stays on its year.
+  function followHoveredLine(move) {
+    if (hoveredDot && isNearHoveredLine(move)) hoverDot(dotNearestYear(chart, hoveredDot.code, move.x));
+  }
+
+  // The pointer's stopped.
+  function settleAt(move) {
+    const isOnHovered = distanceToHovered(move) <= KEEP_HOVERED_DISTANCE;
+    const isOnDot = nearestDot(chart, move.x, move.y, ON_DOT_DISTANCE) !== null;
+    if (isOnHovered && !isOnDot) return;
+    hoverNearest(move);
+  }
+
+  function hoverNearest({ x, y }, dotReach = DOT_REACH) {
+    const dot = dotByEndLabel(chart, { x, y }) ?? nearestDot(chart, x, y, dotReach) ?? dotOnNearestLine(x, y);
+    if (dot) hoverDot(dot);
+    else setHovered(null);
+  }
+
+  function dotOnNearestLine(x, y) {
+    const code = nearestWithin([...inChart], countryCode => distanceToCountry(chart, countryCode, x, y), LINE_HIT_DISTANCE);
+    return code ? dotNearestYear(chart, code, x) : null;
+  }
+
+  // Hovers a dot, or the line to it, with what it's made of in the panel.
+  function hoverDot(dot) {
+    clearTimeout(letGoTimer);
+    if (dot === hoveredDot) return;
+    const isNewInPanel = dot !== panelDot;
+    panelDot = dot;
+    hoveredDot = dot;
+    chart.$panelDot = dot;
+    setHovered(dot.code);
+    if (isNewInPanel) drawSentenceAndPanel();
+    // For the dot's label, its size and its year.
+    chart.update("growHovered");
+  }
+
+  function drawPanel() {
+    if (!panelDot) {
+      panel.replaceChildren();
+      return;
+    }
+    panel.replaceChildren(zoomButton);
+  }
+
+  function drawSentenceAndPanel() {
+    showSentence(panelDot, longestSentence, pinned, benchmarkDisplaySettings);
+    drawPanel();
+  }
+
+  // Whether a dot's so near the edge of what's in view that its label is cut off.
+  function isByScrollEdge(dot) {
+    const { x } = chart.getDatasetMeta(0).data[dots.indexOf(dot)];
+    const fromLeft = x - axisWidth(chart) - scrollArea.scrollLeft;
+    return fromLeft < MIN_YEAR_WIDTH / 2 || fromLeft > scrollArea.clientWidth - MIN_YEAR_WIDTH / 2;
+  }
+
+  // To the middle of what's in view, where the chart scrolls.
+  function scrollToDot(dot) {
+    const { x } = chart.getDatasetMeta(0).data[dots.indexOf(dot)];
+    const isMotionReduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    scrollArea.scrollTo({ left: x - axisWidth(chart) - scrollArea.clientWidth / 2, behavior: isMotionReduced ? "auto" : "smooth" });
+  }
+
+  function setHovered(code) {
+    if (code !== hoveredDot?.code) hoveredDot = null;
+    if (code === hoveredCode) return;
+    hoveredCode = code;
+    chart.$hoveredCode = code;
+    chart.update("growHovered");
+  }
+}
+
+// A magnifying glass with a plus in it, to zoom in, or a minus, to zoom out.
+function zoomIcon(isZoomingIn) {
+  const icon = svgElement("svg", { width: 16, height: 16, viewBox: "0 0 16 16", "aria-hidden": "true" });
+  icon.append(svgElement("circle", { cx: 7, cy: 7, r: 5.25 }), svgElement("path", { d: "M11 11l4 4M4.75 7h4.5" }));
+  if (isZoomingIn) icon.append(svgElement("path", { d: "M7 4.75v4.5" }));
+  return icon;
+}
+
+// Whether the chart was wider than its box when last sized.
+let wasScrollable = false;
+
+// Sizes the chart to its box, or to the room its years need, scrolling sideways. It
+// starts at the latest year, and then stays where it's scrolled to when a choice
+// changes.
+function setChartWidth(scrollArea, yearCount) {
+  scrollArea.style.setProperty("--axis-width", `${Y_AXIS_WIDTH + 1}px`);
+  scrollArea.style.setProperty("--min-width", `${Y_AXIS_WIDTH + FIRST_YEAR_ROOM + (yearCount - 1) * MIN_YEAR_WIDTH + END_LABEL_ROOM}px`);
+  // The chart's own left margin, which hides its axis, is only there once it's
+  // drawn (see pinnedAxis).
+  scrollArea.firstElementChild.style.marginLeft = `-${Y_AXIS_WIDTH + 1}px`;
+  const isScrollable = scrollArea.scrollWidth > scrollArea.clientWidth + 1;
+  if (isScrollable && !wasScrollable) scrollArea.scrollLeft = scrollArea.scrollWidth;
+  wasScrollable = isScrollable;
+}
+
+// The countries with a color, by code, with their colors: Israel, which the sentence and
+// the panel open on, and then the most covered over the years, up to STARTING_COLORS of
+// them: countries people know from the news, picked without regard to their gaps.
+function highlightedColors(dots, focus) {
+  const inChart = new Set(dots.map(dot => dot.code));
+  const colors = new Map();
+  if (inChart.has(focus.code)) colors.set(focus.code, COLORS.focus);
+  const totalCoverage = new Map();
+  for (const dot of dots) {
+    if (!colors.has(dot.code)) totalCoverage.set(dot.code, (totalCoverage.get(dot.code) ?? 0) + dot.mentionsPercentage);
+  }
+  const mostCoveredFirst = [...totalCoverage.keys()].sort((a, b) => totalCoverage.get(b) - totalCoverage.get(a));
+  const mostCovered = mostCoveredFirst.slice(0, STARTING_COLORS - colors.size);
+  for (const [index, code] of mostCovered.entries()) colors.set(code, OTHER_HIGHLIGHT_COLORS[index]);
+  return colors;
+}
+
+// What a dot means, in words, over the chart. Unseen behind it is the longest of all the
+// dots' sentences, so the chart under it doesn't move as it changes.
+function showSentence(dot, longestSentence, pinned, benchmarkDisplaySettings) {
+  const element = document.getElementById("gaps-dots-sentence");
+  if (!dot) {
+    element.replaceChildren();
+    return;
+  }
+  element.style.setProperty("--country-color", pinned.get(dot.code) ?? FOREGROUND);
+  element.replaceChildren(longestSentence, sentenceAbout(dot, benchmarkDisplaySettings));
+}
+
+function findLongestSentence(dots, benchmarkDisplaySettings) {
+  const sentences = dots.map(dot => sentenceAbout(dot, benchmarkDisplaySettings));
+  const longest = sentences.reduce((a, b) => (b.textContent.length > a.textContent.length ? b : a), sentences[0]);
+  longest?.classList.add("room");
+  longest?.setAttribute("aria-hidden", "true");
+  return longest;
+}
+
+// "In 2026, Israel got 11× its expected coverage, based on its GDP."
+function sentenceAbout(dot, { noun, madeOf = noun }) {
+  const figure = MULTIPLES.figureLabel(dot.gap);
+  let amount = `${figure} its expected coverage`;
+  if (figure === "1×") amount = "about its expected coverage";
+  else if (dot.gap < 0) amount = `${figure} less coverage than expected`;
+  const name = document.createElement("strong");
+  name.className = "name";
+  name.textContent = dot.nameInSentence;
+  const amountElement = document.createElement("strong");
+  amountElement.textContent = amount;
+  const sentence = document.createElement("p");
+  sentence.append(`In ${yearInSentence(dot)}, `, name, " got ", amountElement, `, based on its ${madeOf}.`);
+  return sentence;
+}
+
+function yearInSentence(dot) {
+  return dot.isLastMonths ? "the last 12 months" : dot.year;
+}
+
+// Places the dots for a chart showing as far as the edge either way: one past
+// it sits on it, as an arrow. pinned: the countries with a color, by code, whose dots are
+// kept off each other. Returns the axis's range for them, {min, max}.
+function placeDots(dots, edge, pinned) {
+  for (const dot of dots) {
+    dot.isPastEdge = Math.abs(dot.gap) > edge;
+    dot.y = dot.isPastEdge ? Math.sign(dot.gap) * edge : dot.gap;
+    // Before it's nudged.
+    dot.x = dot.yearIndex;
+  }
+  const heights = dots.map(dot => dot.y);
+  const min = Math.min(0, ...heights);
+  const max = Math.max(0, ...heights);
+  // In proportion, so zoomed out, the furthest dots aren't cut off at the edge.
+  const padding = AXIS_PADDING * Math.max(1, (max - min) / (2 * MULTIPLES.edge));
+  const range = { min: min - padding, max: max + padding };
+  const minGapApart = ((range.max - range.min) * DOT_ROOM) / PLOT_HEIGHT;
+  for (const yearDots of Map.groupBy(dots, dot => dot.yearIndex).values()) spreadSideways(yearDots.filter(dot => pinned.has(dot.code)), minGapApart);
+  return range;
+}
+
+// A Chart.js plugin writing the left axis's labels, all centered across it: a number
+// at each grid line, and "Expected" at the line, with an arrow up from it and another
+// down, to more than expected and less, unless it would run past the plot. Before the dots, for pinnedAxis to copy
+// with the axis.
+const yAxisLabels = {
+  id: "yAxisLabels",
+  beforeDatasetsDraw(chart) {
+    const { ctx, chartArea, scales } = chart;
+    const middle = chartArea.left / 2;
+    ctx.save();
+    ctx.font = `${Chart.defaults.font.size}px ${Chart.defaults.font.family}`;
+    ctx.fillStyle = Chart.defaults.color;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const { value } of scales.y.ticks) {
+      const label = value === 0 ? "Expected" : MULTIPLES.figureLabel(value);
+      ctx.fillText(label, middle, scales.y.getPixelForValue(value));
+    }
+    for (const direction of [-1, 1]) {
+      const arrowY = scales.y.getPixelForValue(0) + direction * EXPECTED_ARROW_DISTANCE;
+      const isBesidePlot = arrowY - EXPECTED_ARROW_LENGTH / 2 >= chartArea.top && arrowY + EXPECTED_ARROW_LENGTH / 2 <= chartArea.bottom;
+      if (isBesidePlot) drawArrow(ctx, middle, arrowY, (direction * Math.PI) / 2, Chart.defaults.color, EXPECTED_ARROW_LENGTH);
+    }
+    ctx.restore();
+  },
+};
+
+// A Chart.js plugin marking the years a country with a color, or the hovered one, is past
+// the chart's edge: an arrow off it, and the gap, "↓ 85×", in the country's color. Two in
+// the same year are one over the other, going in from the edge. Where the figure's written
+// elsewhere, at the end of a line by endLabels, and at the panel's dot by panelDotLabel,
+// and for a gray country's year without a line, it's only the arrow.
+const pastEdgeLabels = {
+  id: "pastEdgeLabels",
+  afterDatasetsDraw(chart) {
+    const { ctx } = chart;
+    const elements = chart.getDatasetMeta(0).data;
+    const panelDot = chart.$panelDot;
+    ctx.save();
+    ctx.font = `${END_LABEL_FONT_SIZE}px ${Chart.defaults.font.family}`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    // How many are in each year already, at the top and the bottom.
+    const rowsTaken = new Map();
+    const rowKey = dot => `${dot.yearIndex} ${overOrUnder(dot)}`;
+    if (panelDot?.isPastEdge) rowsTaken.set(rowKey(panelDot), 1);
+    for (const [index, dot] of chart.data.datasets[0].data.entries()) {
+      const color = chart.$lineColor(dot.code) ?? (dot.isAlone ? LONE_DOT_COLOR : null);
+      if (!dot.isPastEdge || !color) continue;
+      const { x, y } = elements[index];
+      const angle = dot.gap < 0 ? Math.PI / 2 : -Math.PI / 2;
+      const isArrowOnly = dot.isLast || dot === panelDot || !chart.$lineColor(dot.code);
+      if (isArrowOnly) {
+        drawArrow(ctx, x, y, angle, color, EDGE_ARROW_LENGTH);
+        continue;
+      }
+      const row = rowsTaken.get(rowKey(dot)) ?? 0;
+      rowsTaken.set(rowKey(dot), row + 1);
+      const rowY = y + (dot.gap < 0 ? -row : row) * END_LABEL_SPACING;
+      // In the middle of its year, rather than where its dot's nudged to.
+      const middle = chart.scales.x.getPixelForValue(dot.yearIndex);
+      const text = MULTIPLES.figureLabel(dot.gap);
+      drawEdgeLabel(ctx, { text, middle, y: rowY, angle, color });
+    }
+    ctx.restore();
+  },
+};
+
+// An arrow off the chart, and text beside it, over the lines, so it's readable.
+function drawEdgeLabel(ctx, { text, middle, y, angle, color }) {
+  const width = EDGE_ARROW_LENGTH + EDGE_ARROW_GAP + ctx.measureText(text).width;
+  const left = middle - width / 2;
+  ctx.fillStyle = BACKGROUND;
+  ctx.fillRect(left - EDGE_ARROW_GAP, y - END_LABEL_SPACING / 2, width + 2 * EDGE_ARROW_GAP, END_LABEL_SPACING);
+  drawArrow(ctx, left + EDGE_ARROW_LENGTH / 2, y, angle, color, EDGE_ARROW_LENGTH);
+  ctx.fillStyle = color;
+  ctx.fillText(text, left + EDGE_ARROW_LENGTH + EDGE_ARROW_GAP, y);
+}
+
+// The line, then each of the grid values either way that's on the
+// axis and at least MIN_GRID_SPACING from the last one kept that way, the first
+// MIN_LINE_SPACING from the line.
+function spacedGridValues(scale, gridValues) {
+  const pixelsPerUnit = scale.height / (scale.max - scale.min);
+  const kept = [0];
+  for (const side of [1, -1]) {
+    let last = 0;
+    for (const value of gridValues) {
+      const sideValue = side * value;
+      if (sideValue > scale.max || sideValue < scale.min) break;
+      const minSpacing = last === 0 ? MIN_LINE_SPACING : MIN_GRID_SPACING;
+      if ((value - last) * pixelsPerUnit < minSpacing) continue;
+      kept.push(sideValue);
+      last = value;
+    }
+  }
+  return kept;
+}
+
+// A Chart.js plugin writing each colored country's name, and the hovered
+// one's, beside its last dot, lined up with each other, on as many lines as it needs to fit in the room kept
+// for it, up to MAX_END_LABEL_LINES, or else as its code ("RUS+UKR+BLR"), in the page's text color, the line's color
+// beside it telling which, after its figure if it's an arrow ("32× Israel");
+// names that would run into each other are moved apart, up and down. The hovered one's
+// is bold. Where they are is kept, for hovering them (see dotByEndLabel).
+const endLabels = {
+  id: "endLabels",
+  afterDatasetsDraw(chart) {
+    const elements = chart.getDatasetMeta(0).data;
+    const lastByCountry = new Map();
+    for (const [index, dot] of chart.data.datasets[0].data.entries()) {
+      if (!chart.$lineColor(dot.code)) continue;
+      const last = lastByCountry.get(dot.code);
+      if (!last || dot.yearIndex > last.dot.yearIndex) lastByCountry.set(dot.code, { dot, element: elements[index] });
+    }
+    const { ctx } = chart;
+    ctx.save();
+    ctx.font = `${END_LABEL_FONT_SIZE}px ${Chart.defaults.font.family}`;
+    const labels = [];
+    const lastDots = [...lastByCountry.values()];
+    const lastYearIndex = Math.max(...lastDots.map(({ dot }) => dot.yearIndex));
+    const rightmostX = Math.max(...lastDots.map(({ element }) => element.x));
+    for (const { dot, element } of lastDots) {
+      // Lined up past the last year's dots, however they're nudged and whichever's grown. A
+      // line that ends before that has its name by its own dot.
+      const dotX = dot.yearIndex === lastYearIndex ? rightmostX : element.x;
+      const x = dotX + PINNED_DOT_RADIUS + HOVER_GROWTH + END_LABEL_GAP;
+      const room = chart.width - x;
+      const figure = dot.isPastEdge ? `${MULTIPLES.figureLabel(dot.gap)} ` : "";
+      const nameLines = wrappedLines(ctx, figure + dot.name, room);
+      const lines = nameLines.length <= MAX_END_LABEL_LINES ? nameLines : [figure + dot.code];
+      labels.push({ dot, lines, x, y: element.y, room });
+    }
+    // Top to bottom, each clear of the one above, with END_LABEL_SPACING for each line.
+    labels.sort((a, b) => a.y - b.y);
+    for (const [index, label] of labels.entries()) {
+      if (index === 0) continue;
+      const above = labels[index - 1];
+      label.y = Math.max(label.y, above.y + (END_LABEL_SPACING * (above.lines.length + label.lines.length)) / 2);
+    }
+    ctx.fillStyle = FOREGROUND;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    for (const label of labels) {
+      ctx.font = `${label.dot.code === chart.$hoveredCode ? "600 " : ""}${END_LABEL_FONT_SIZE}px ${Chart.defaults.font.family}`;
+      // Narrowed to fit, for the code of many countries together.
+      for (const [index, line] of label.lines.entries()) {
+        const lineY = label.y + (index - (label.lines.length - 1) / 2) * END_LABEL_SPACING;
+        ctx.fillText(line, label.x, lineY, label.room);
+      }
+    }
+    ctx.restore();
+    chart.$endLabels = labels;
+  },
+};
+
+// Text broken between words into lines no wider than the room, in the canvas's font, but
+// for a word that's wider by itself.
+function wrappedLines(ctx, text, room) {
+  const lines = [];
+  for (const word of text.split(" ")) {
+    const withWord = lines.length > 0 ? `${lines.at(-1)} ${word}` : word;
+    if (lines.length > 0 && ctx.measureText(withWord).width <= room) lines[lines.length - 1] = withWord;
+    else lines.push(word);
+  }
+  return lines;
+}
+
+// A Chart.js plugin picking out the panel's dot's year on the axis, in its country's
+// color.
+const yearBadge = {
+  id: "yearBadge",
+  afterDraw(chart) {
+    const dot = chart.$panelDot;
+    if (!dot) return;
+    const { ctx, scales } = chart;
+    const { tickLength } = scales.x.options.grid;
+    const { padding } = scales.x.options.ticks;
+    const { size, family, lineHeight } = Chart.defaults.font;
+    const x = scales.x.getPixelForValue(dot.yearIndex);
+    const middle = scales.x.top + tickLength + padding + (size * lineHeight) / 2;
+    const text = String(dot.year);
+    const color = chart.$lineColor(dot.code) ?? FOREGROUND;
+    ctx.save();
+    ctx.font = `600 ${size}px ${family}`;
+    const width = ctx.measureText(text).width + 2 * YEAR_BADGE_PADDING;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(x - width / 2, middle - YEAR_BADGE_HEIGHT / 2, width, YEAR_BADGE_HEIGHT, 4);
+    ctx.fill();
+    ctx.fillStyle = BACKGROUND;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, x, middle);
+    ctx.restore();
+  },
+};
+
+function overOrUnder(dot) {
+  return dot.gap >= 0 ? "over" : "under";
+}
+
+// A Chart.js plugin labeling the panel's dot with its gap, "6.9× over", over the
+// dot or under it, whichever covers less of the chart (see labelTop). The country's name is at the line's end and in
+// the panel. On a phone, it's on two lines, to cover less of the chart.
+const panelDotLabel = {
+  id: "panelDotLabel",
+  afterDraw(chart) {
+    const dot = chart.$panelDot;
+    if (!dot) return;
+    const element = panelDotElement(chart);
+    const words = [MULTIPLES.figureLabel(dot.gap), overOrUnder(dot)];
+    const lines = isNarrowWindow() ? words : [words.join(" ")];
+    const color = chart.$lineColor(dot.code) ?? FOREGROUND;
+    const { ctx } = chart;
+    ctx.save();
+    ctx.font = `600 13px ${Chart.defaults.font.family}`;
+    const width = Math.max(...lines.map(line => ctx.measureText(line).width)) + 2 * DOT_LABEL_PADDING;
+    const height = lines.length * DOT_LABEL_LINE_HEIGHT + 2 * DOT_LABEL_PADDING;
+    // Not over the axis, where the chart's cut off (see pinnedAxis).
+    const leftmost = axisWidth(chart) + 1;
+    const left = Math.min(Math.max(leftmost, element.x - width / 2), chart.width - width - 1);
+    // From the dot's full size, even while it's still growing, so the label doesn't move, or
+    // change sides, as it does.
+    const radius = dot.isPastEdge ? EDGE_ARROW_LENGTH / 2 : PINNED_DOT_RADIUS + HOVER_GROWTH;
+    const distance = radius + DOT_LABEL_GAP;
+    const top = labelTop(chart, dot.code, { left, width, height, over: element.y - distance - height, under: element.y + distance });
+    ctx.fillStyle = BACKGROUND;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(left, top, width, height, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = FOREGROUND;
+    for (const [index, line] of lines.entries()) {
+      ctx.fillText(line, left + width / 2, top + DOT_LABEL_PADDING + (index + 0.5) * DOT_LABEL_LINE_HEIGHT);
+    }
+    ctx.restore();
+  },
+};
+
+function panelDotElement(chart) {
+  return chart.getDatasetMeta(0).data[chart.data.datasets[0].data.indexOf(chart.$panelDot)];
+}
+
+// Which of two places, over or under the dot, its label goes: where there's room
+// and it covers less of the colored countries' lines and the expected line, or else
+// over it. The country's own line counts double, since the pointer's likely to follow
+// it next.
+function labelTop(chart, code, { left, width, height, over, under }) {
+  if (over < 0) return under;
+  if (under + height > chart.chartArea.bottom) return over;
+  const coloredCodes = new Set(chart.data.datasets[0].data.map(dot => dot.code).filter(chart.$lineColor));
+  const expectedY = chart.scales.y.getPixelForValue(0);
+  const covered = top => {
+    const box = { left, width, height, top };
+    let total = lineCovered(chart, code, box);
+    for (const coloredCode of coloredCodes) total += lineCovered(chart, coloredCode, box);
+    const isOverExpectedLine = expectedY >= top && expectedY <= top + height;
+    return total + (isOverExpectedLine ? POINTS_PER_YEAR : 0);
+  };
+  return covered(under) < covered(over) ? under : over;
+}
+
+// How much of a country's line a box covers, near enough: how many of the points
+// along it, a few from each year to the next, are in the box.
+function lineCovered(chart, code, { left, top, width, height }) {
+  const points = countryPoints(chart, code);
+  let covered = 0;
+  for (const [index, point] of points.slice(1).entries()) {
+    const previous = points[index];
+    if (point.yearIndex !== previous.yearIndex + 1) continue;
+    for (let step = 0; step <= POINTS_PER_YEAR; step++) {
+      const x = previous.x + ((point.x - previous.x) * step) / POINTS_PER_YEAR;
+      const y = previous.lineY + ((point.lineY - previous.lineY) * step) / POINTS_PER_YEAR;
+      if (x >= left && x <= left + width && y >= top && y <= top + height) covered += 1;
+    }
+  }
+  return covered;
+}
+
+// A Chart.js plugin joining each country's dots in back-to-back years,
+// under the dots: the gray countries' lines first, then those with a color. The
+// hovered country's goes over the dots (see pinnedAndHoveredInFront).
+const linesBetweenYears = {
+  id: "linesBetweenYears",
+  beforeDatasetsDraw(chart) {
+    const codes = new Set(chart.data.datasets[0].data.map(dot => dot.code));
+    const gray = [];
+    const colored = [];
+    for (const code of codes) {
+      if (code === chart.$hoveredCode) continue;
+      const points = countryPoints(chart, code);
+      const color = chart.$lineColor(code);
+      if (color) colored.push({ points, color, width: COLORED_LINE_WIDTH });
+      else gray.push({ points, color: GRAY_LINE_COLOR, width: GRAY_LINE_WIDTH });
+    }
+    const { ctx } = chart;
+    ctx.save();
+    ctx.lineJoin = "round";
+    for (const line of [...gray, ...colored]) {
+      ctx.lineWidth = line.width;
+      strokeYearByYear(chart, line.points, line.color);
+    }
+    ctx.restore();
+  },
+};
+
+// A Chart.js plugin drawing the dots of the countries with a color again,
+// over the gray ones, then the hovered country's line, thicker, and its dots, over
+// everything.
+const pinnedAndHoveredInFront = {
+  id: "pinnedAndHoveredInFront",
+  afterDatasetsDraw(chart) {
+    const { ctx, chartArea } = chart;
+    const elements = chart.getDatasetMeta(0).data;
+    for (const [index, dot] of chart.data.datasets[0].data.entries()) {
+      if (chart.$isInFront(dot) && dot.code !== chart.$hoveredCode) elements[index].draw(ctx, chartArea);
+    }
+    if (!chart.$hoveredCode) return;
+
+    const hoveredPoints = countryPoints(chart, chart.$hoveredCode);
+    ctx.save();
+    ctx.lineJoin = "round";
+    ctx.lineWidth = COLORED_LINE_WIDTH + 0.5;
+    strokeYearByYear(chart, hoveredPoints, chart.$lineColor(chart.$hoveredCode));
+    ctx.restore();
+    for (const point of hoveredPoints) point.element.draw(ctx, chartArea);
+  },
+};
+
+function svgElement(tagName, attributes) {
+  const element = document.createElementNS("http://www.w3.org/2000/svg", tagName);
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+  return element;
+}
+
+// The years: a tick per year, from FIRST_YEAR_ROOM past the left axis to the plot's right
+// edge, so the grid lines stop short of the countries' names.
+function yearsAxis(years) {
+  return {
+    type: "linear",
+    min: 0,
+    max: years.length - 1,
+    grid: { display: false },
+    border: { display: false },
+    afterBuildTicks: scale => {
+      scale.ticks = years.map((_year, yearIndex) => ({ value: yearIndex }));
+      const yearWidth = (scale.maxWidth - FIRST_YEAR_ROOM) / (years.length - 1);
+      scale.min = -FIRST_YEAR_ROOM / yearWidth;
+    },
+    ticks: { maxRotation: 0, autoSkip: false, callback: value => years[value]?.year ?? "" },
+  };
+}
+
+function isNarrowWindow() {
+  return document.documentElement.clientWidth < NARROW_WINDOW_WIDTH;
+}
+
+// A country's dots, with where they're drawn, from its first year to its last. One past the
+// chart's edge is on it, at y, and the line to it goes where it would really be, at lineY.
+function countryPoints(chart, code) {
+  const elements = chart.getDatasetMeta(0).data;
+  const points = [];
+  for (const [index, dot] of chart.data.datasets[0].data.entries()) {
+    if (dot.code !== code) continue;
+    const { x, y } = elements[index];
+    const lineY = dot.isPastEdge ? chart.scales.y.getPixelForValue(dot.gap) : y;
+    points.push({ dot, element: elements[index], yearIndex: dot.yearIndex, x, y, lineY });
+  }
+  return points.sort((a, b) => a.yearIndex - b.yearIndex);
+}
+
+// Strokes a line through a country's points (see countryPoints), joining only those in
+// back-to-back years. To one past the plot's edge, it runs off the plot, fading out, so it
+// looks like it goes on rather than stops.
+function strokeYearByYear({ ctx, width, chartArea }, points, color) {
+  const inPlot = new Path2D();
+  const offPlot = new Path2D();
+  for (const [index, point] of points.entries()) {
+    const before = points[index - 1];
+    if (!before || before.yearIndex !== point.yearIndex - 1) {
+      inPlot.moveTo(point.x, point.lineY);
+    } else if (before.dot.isPastEdge || point.dot.isPastEdge) {
+      offPlot.moveTo(before.x, before.lineY);
+      offPlot.lineTo(point.x, point.lineY);
+      inPlot.moveTo(point.x, point.lineY);
+    } else {
+      inPlot.lineTo(point.x, point.lineY);
+    }
+  }
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, chartArea.top, width, chartArea.height);
+  ctx.clip();
+  ctx.strokeStyle = color;
+  ctx.stroke(inPlot);
+  ctx.strokeStyle = fadingAtEdges(ctx, chartArea, color);
+  ctx.stroke(offPlot);
+  ctx.restore();
+}
+
+// A color, "#rrggbb" or "#rrggbbaa", fading out toward the plot's top and bottom.
+function fadingAtEdges(ctx, { top, bottom }, color) {
+  const transparent = `${color.trim().slice(0, 7)}00`;
+  const fadePart = EDGE_FADE / (bottom - top);
+  const gradient = ctx.createLinearGradient(0, top, 0, bottom);
+  gradient.addColorStop(0, transparent);
+  gradient.addColorStop(fadePart, color.trim());
+  gradient.addColorStop(1 - fadePart, color.trim());
+  gradient.addColorStop(1, transparent);
+  return gradient;
+}
+
+// A move of the pointer: where it is in the element it's over, and in the window.
+function moveOf(event) {
+  return { x: event.offsetX, y: event.offsetY, windowX: event.clientX, windowY: event.clientY, time: event.timeStamp };
+}
+
+// The moves over the last moment, oldest first, up to this one.
+function withMove(recentMoves, move) {
+  return [...recentMoves.filter(recent => move.time - recent.time <= SPEED_WINDOW_MS), move];
+}
+
+// Whether the pointer's moving slowly, from its moves over the last moment, oldest
+// first. Not with only one, which says nothing of its speed. panel: the panel, if
+// it could be heading there.
+function isSlow(moves, panel) {
+  const first = moves[0];
+  const last = moves.at(-1);
+  const elapsed = last.time - first.time;
+  if (elapsed === 0) return false;
+  const traveled = Math.hypot(last.windowX - first.windowX, last.windowY - first.windowY);
+  // At least a fifth of the way it's gone is toward the panel, as when it comes in at a
+  // slant, from the far end of the chart to the buttons on the right.
+  const isTowardPanel = panel && distanceToElement(panel, first) - distanceToElement(panel, last) > traveled / 5;
+  return traveled / elapsed < (isTowardPanel ? SLOW_SPEED_TOWARD_PANEL : SLOW_SPEED);
+}
+
+function distanceToElement(element, { windowX, windowY }) {
+  const { left, right, top, bottom } = element.getBoundingClientRect();
+  return Math.hypot(Math.max(left - windowX, 0, windowX - right), Math.max(top - windowY, 0, windowY - bottom));
+}
+
+// The dot nearest a point on the chart, within reach, or null. One that's drawn counts as
+// VISIBLE_DOT_HEAD_START closer, so pointing at it doesn't pick a gray line running by it.
+function nearestDot(chart, x, y, reach) {
+  const elements = chart.getDatasetMeta(0).data;
+  let nearest = { dot: null, distance: Infinity };
+  for (const [index, dot] of chart.data.datasets[0].data.entries()) {
+    const distance = Math.hypot(x - elements[index].x, y - elements[index].y);
+    if (distance > reach) continue;
+    const comparedDistance = chart.$isPinned(dot.code) ? distance - VISIBLE_DOT_HEAD_START : distance;
+    if (comparedDistance < nearest.distance) nearest = { dot, distance: comparedDistance };
+  }
+  return nearest.dot;
+}
+
+// The last dot of the country whose name, at the end of its line, is at a point on the
+// chart, or null.
+function dotByEndLabel(chart, { x, y }) {
+  const label = chart.$endLabels.find(({ lines, x: left, y: middle }) => {
+    const height = lines.length * END_LABEL_SPACING;
+    return x >= left && Math.abs(y - middle) <= height / 2;
+  });
+  return label?.dot ?? null;
+}
+
+// A country's dot in the year nearest a point across the chart.
+function dotNearestYear(chart, code, x) {
+  const points = countryPoints(chart, code);
+  return points.reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a)).dot;
+}
+
+// Of the given countries, the one nearest (by distanceTo, from its code), if
+// within maxDistance, or null.
+function nearestWithin(codes, distanceTo, maxDistance) {
+  let nearest = { code: null, distance: maxDistance };
+  for (const code of codes) {
+    const distance = distanceTo(code);
+    if (distance <= nearest.distance) nearest = { code, distance };
+  }
+  return nearest.code;
+}
+
+// How far a point on the chart is from a country's nearest dot or line.
+function distanceToCountry(chart, code, x, y) {
+  const points = countryPoints(chart, code);
+  let nearest = Infinity;
+  for (const [index, point] of points.entries()) {
+    nearest = Math.min(nearest, Math.hypot(x - point.x, y - point.y));
+    const before = points[index - 1];
+    // Joined only between back-to-back years.
+    if (!before || before.yearIndex !== point.yearIndex - 1) continue;
+    // From one year past the edge to another, along the edge, so the pointer can follow it.
+    const isAlongEdge = before.dot.isPastEdge && point.dot.isPastEdge && before.y === point.y;
+    const start = { x: before.x, y: isAlongEdge ? before.y : before.lineY };
+    const end = { x: point.x, y: isAlongEdge ? point.y : point.lineY };
+    nearest = Math.min(nearest, distanceToSegment(x, y, start, end));
+  }
+  return nearest;
+}
+
+function distanceToSegment(x, y, start, end) {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const lengthSquared = dx * dx + dy * dy;
+  const along = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, ((x - start.x) * dx + (y - start.y) * dy) / lengthSquared));
+  return Math.hypot(x - (start.x + along * dx), y - (start.y + along * dy));
+}
+
+// Nudges each dot sideways, as little as it can, off the dots already placed
+// that it'd be drawn on top of: from the middle out, the first spot clear,
+// alternating sides. With none clear near enough, it stays in the middle, over
+// the others.
+function spreadSideways(dots, minGapApart) {
+  const placed = [];
+  const sortedByGap = [...dots].sort((a, b) => a.y - b.y);
+  for (const dot of sortedByGap) {
+    const centerX = dot.x;
+    for (let step = 1; ; step++) {
+      const offset = step % 2 === 0 ? (step / 2) * NUDGE : -((step - 1) / 2) * NUDGE;
+      if (Math.abs(offset) > MAX_NUDGED + NUDGE / 2) break;
+      const isClear = placed.every(other => Math.abs(other.y - dot.y) >= minGapApart || Math.abs(other.x - (centerX + offset)) >= NUDGE * 0.99);
+      if (isClear) {
+        dot.x = centerX + offset;
+        break;
+      }
+    }
+    placed.push(dot);
+  }
+}

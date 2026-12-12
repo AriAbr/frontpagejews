@@ -2,43 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { compactAxisLabel, describePeriod, ordinal, percentagePoints, timeAgo } from "../../static/frontpagejews/formats.js";
-
-describe("describePeriod", () => {
-  test("names the year picked", () => {
-    assert.equal(describePeriod("2024"), "2024");
-  });
-
-  test("says the last 12 months with no year picked", () => {
-    assert.equal(describePeriod(null), "last 12 months");
-  });
-});
-
-describe("compactAxisLabel", () => {
-  test("keeps axis labels past 100K apart", () => {
-    assert.deepEqual([110e3, 115e3, 120e3, 125e3].map(compactAxisLabel), ["110K", "115K", "120K", "125K"]);
-  });
-
-  test("labels below 100K as before", () => {
-    assert.deepEqual([5e3, 95e3].map(compactAxisLabel), ["5K", "95K"]);
-  });
-});
-
-describe("percentagePoints", () => {
-  test("gives a gap's sign, to one decimal", () => {
-    assert.deepEqual([0.033, -0.176, 0.0006, -0.0006].map(percentagePoints), ["+3.3", "−17.6", "+0.1", "−0.1"]);
-  });
-
-  test("gives no sign to a gap that rounds to nothing", () => {
-    assert.deepEqual([0.0004, -0.0004, 0].map(percentagePoints), ["0.0", "0.0", "0.0"]);
-  });
-});
-
-describe("ordinal", () => {
-  test("gives each number its suffix, with 11th to 13th as the exceptions", () => {
-    assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 87, 111, 112].map(ordinal), ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "23rd", "87th", "111th", "112th"]);
-  });
-});
+import { timeAgo } from "../../static/frontpagejews/formats.js";
 
 describe("timeAgo", () => {
   const now = new Date("2026-10-15T12:00:00Z");

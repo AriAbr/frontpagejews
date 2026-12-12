@@ -8,7 +8,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 
 from frontpagejews import gdelt
-from frontpagejews.news_coverage import DAYS_SHOWN
+from frontpagejews.news_coverage import LAST_12_MOS_DAYS
 
 
 def gkg_line(domain, url, locations, collection="1"):
@@ -271,7 +271,7 @@ def describe_fetch_gdelt_command():
         run_fetch_gdelt()
 
         yesterday = datetime.now(UTC).date() - timedelta(days=1)
-        assert len(fetched_days) == DAYS_SHOWN
+        assert len(fetched_days) == LAST_12_MOS_DAYS
         assert fetched_days[-1] == yesterday
 
     def test_skips_cached_days_and_counts_them(mocker):
