@@ -72,7 +72,8 @@ async function drawChoices(queryString) {
 // place.
 function choose(queryString) {
   history.pushState(null, "", location.pathname + queryString);
-  drawChoices(queryString);
+  // As the address has it: "?", for the defaults, is "".
+  drawChoices(location.search);
 }
 
 // Follows every link to a choice (its href a query string, "?by=gdp")
@@ -117,13 +118,13 @@ function clearDrawing() {
 function draw({ data, selectedOutlets, benchmark, pickedCountries, focus }) {
   const benchmarkDisplaySettings = BENCHMARK_DISPLAY_SETTINGS[benchmark];
   for (const span of document.querySelectorAll(".benchmark-noun")) span.textContent = benchmarkDisplaySettings.noun;
-  const { showPickedCountries } = setUpControls({ selectedOutlets, benchmark, pickedCountries, choose });
+  const { showPickedCountries } = setUpControls({ data, selectedOutlets, benchmark, pickedCountries, choose });
   // Picking countries on the chart changes the address in place, as a change to the view
   // there is rather than a new one to go back from.
   const pickCountries = countries => {
-    const queryString = choicesQuery({ selectedOutlets, benchmark, pickedCountries: countries });
+    const queryString = choicesQuery({ selectedOutlets, benchmark, pickedCountries: countries }, data);
     history.replaceState(null, "", location.pathname + queryString + location.hash);
-    queryDrawn = queryString;
+    queryDrawn = location.search;
     showPickedCountries(countries);
   };
   drawSummaryBar({ benchmarkDisplaySettings, selectedOutlets, outletCount: Object.keys(data.outlets).length });

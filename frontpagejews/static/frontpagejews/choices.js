@@ -20,9 +20,13 @@ export function choicesFromUrl(queryString, data) {
 }
 
 // The query string for the given choices: the reverse of `choicesFromUrl`, so
-// a view has one URL whichever control led to it.
-export function choicesQuery({ selectedOutlets, benchmark, pickedCountries }) {
-  const params = [["by", benchmark], ...selectedOutlets.map(slug => ["outlet", slug])];
+// a view has one URL whichever control led to it. Short, with only what isn't
+// the default; just "?" for the defaults, so it still replaces the one before.
+export function choicesQuery({ selectedOutlets, benchmark, pickedCountries }, data) {
+  const params = [];
+  if (benchmark !== data.default_benchmark) params.push(["by", benchmark]);
+  const isEveryOutlet = selectedOutlets.length === Object.keys(data.outlets).length;
+  if (!isEveryOutlet) params.push(...selectedOutlets.map(slug => ["outlet", slug]));
   if (pickedCountries !== null) params.push(["countries", pickedCountries.join(",")]);
   // Commas as they are, so the list reads as one.
   return `?${new URLSearchParams(params)}`.replaceAll("%2C", ",");

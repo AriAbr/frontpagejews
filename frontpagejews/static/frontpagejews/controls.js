@@ -15,15 +15,15 @@ import { drawingSignal } from "./drawing.js";
 // choose: called with the outlets' query string when they change. Returns
 // showPickedCountries, for the countries picked on the chart since, so the
 // other choices carry them along.
-export function setUpControls({ selectedOutlets, benchmark, pickedCountries, choose }) {
+export function setUpControls({ data, selectedOutlets, benchmark, pickedCountries, choose }) {
   // What's shown, for each control to change one part of.
   const chosen = { selectedOutlets, benchmark, pickedCountries };
-  const benchmarkLinks = setUpBenchmarkControl(chosen);
-  setUpOutletControl(chosen, choose);
+  const benchmarkLinks = setUpBenchmarkControl(chosen, data);
+  setUpOutletControl(chosen, data, choose);
   return {
     showPickedCountries(countries) {
       chosen.pickedCountries = countries;
-      for (const [benchmarkOption, link] of benchmarkLinks) link.href = choicesQuery({ ...chosen, benchmark: benchmarkOption });
+      for (const [benchmarkOption, link] of benchmarkLinks) link.href = choicesQuery({ ...chosen, benchmark: benchmarkOption }, data);
     },
   };
 }
@@ -32,7 +32,7 @@ export function setUpControls({ selectedOutlets, benchmark, pickedCountries, cho
 // label and, under it, what it is. The button shows the chosen one the same
 // way. Arrow keys move between the links, Escape closes the list. Returns the
 // links, by benchmark.
-function setUpBenchmarkControl(chosen) {
+function setUpBenchmarkControl(chosen, data) {
   const { benchmark } = chosen;
   const toggle = document.getElementById("benchmark-toggle");
   const list = document.getElementById("benchmark-list");
@@ -49,7 +49,7 @@ function setUpBenchmarkControl(chosen) {
   };
   for (const [benchmarkOption, displaySettings] of Object.entries(BENCHMARK_DISPLAY_SETTINGS)) {
     const link = document.createElement("a");
-    link.href = choicesQuery({ ...chosen, benchmark: benchmarkOption });
+    link.href = choicesQuery({ ...chosen, benchmark: benchmarkOption }, data);
     benchmarkLinks.set(benchmarkOption, link);
     describeBenchmark(link, displaySettings);
     link.addEventListener("click", () => track("benchmark_change", { benchmark: benchmarkOption }));
@@ -103,7 +103,7 @@ function setUpBenchmarkControl(chosen) {
 // Outlets: a button that opens the checkboxes. Ticking doesn't reload the
 // page, which would close the list after every click; closing it does, if the
 // outlets ticked have changed. It starts with the chosen outlets ticked.
-function setUpOutletControl(chosen, choose) {
+function setUpOutletControl(chosen, data, choose) {
   const { selectedOutlets } = chosen;
   const form = document.getElementById("outlet-form");
   const boxes = [...form.querySelectorAll("input[name=outlet]")];
@@ -129,7 +129,7 @@ function setUpOutletControl(chosen, choose) {
     const changed = ticked.length !== selectedOutlets.length || ticked.some(outlet => !selectedOutlets.includes(outlet));
     if (!changed) return;
     track("outlets_change", { outlets: ticked.join(",") });
-    choose(choicesQuery({ ...chosen, selectedOutlets: ticked }));
+    choose(choicesQuery({ ...chosen, selectedOutlets: ticked }, data));
   };
 
   describeTicked();
