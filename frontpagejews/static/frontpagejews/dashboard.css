@@ -226,15 +226,24 @@ h2 { font-size: 1.1rem; margin: 40px 0 4px; }
 #gaps-dots-zoom[hidden] { display: none; }
 /* A country's color, beside its name in the countries' box. */
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
-/* Under the gaps by year: the button to zoom, on the right. */
-#gaps-dots-panel { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; align-content: start; box-sizing: border-box;
+/* Under the gaps by year: the buttons to zoom and to go to the dots beside this one. */
+#gaps-dots-panel { display: grid; grid-template-columns: minmax(0, 1fr) repeat(5, auto); align-items: center; align-content: start; box-sizing: border-box;
                    font-size: 0.8rem; line-height: 1.6; color: var(--muted); }
 #gaps-dots-panel:empty { display: none; }
-#gaps-dots-panel #gaps-dots-zoom { grid-column: 2; }
+/* The arrows start in the same place without the zoom button, where there's nothing to zoom to. */
+#gaps-dots-panel #gaps-dots-zoom { grid-column: 2; margin-right: 8px; }
+#gaps-dots-panel .previous-dot { grid-column: 3; }
 #gaps-dots-zoom svg { display: block; position: relative; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 #gaps-dots-panel .step-button { width: 32px; height: 28px; margin-left: 4px; padding: 0; font: inherit; color: var(--fg);
                                 background: none; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; touch-action: manipulation; }
 #gaps-dots-panel .step-button:hover:enabled { background: var(--border); }
+#gaps-dots-panel .step-button:disabled { opacity: 0.35; cursor: default; }
+/* The arrow: a square's top right corner, turned, and moved back to the middle. */
+#gaps-dots-panel .step-button .arrow { display: block; width: 7px; height: 7px; margin: auto; border: solid currentColor; border-width: 1.5px 1.5px 0 0; }
+#gaps-dots-panel .next-dot span { transform: translateX(-2px) rotate(45deg); }
+#gaps-dots-panel .previous-dot span { transform: translateX(2px) rotate(-135deg); }
+#gaps-dots-panel .dot-above span { transform: translateY(2px) rotate(-45deg); }
+#gaps-dots-panel .dot-below span { transform: translateY(-2px) rotate(135deg); }
 /* In the charts' place when the data won't load: a warning, in amber, with
    rounded corners like the controls above it. */
 .load-failed { display: flex; gap: 10px; align-items: flex-start; margin: 24px 0; padding: 12px 14px;
