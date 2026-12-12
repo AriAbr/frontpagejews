@@ -3,6 +3,8 @@
 // the button, which has 192px for it (see dashboard.css). The keys match
 // BENCHMARKS in benchmarks.py, and data.json's benchmark_figures, plus
 // "composite", which withComposite (chart-data.js) works out in the browser.
+import { compact } from "./formats.js";
+
 export const BENCHMARK_DISPLAY_SETTINGS = {
   composite: {
     label: "Composite score",
@@ -12,20 +14,31 @@ export const BENCHMARK_DISPLAY_SETTINGS = {
     // In its place in the gaps by year's sentence, which has to be plain to someone
     // who hasn't read what the composite score is.
     madeOf: "population, GDP and conflict deaths",
+    // In the gaps by year's calculation: "composite score 4.9%". The composite
+    // score is already a share, so not "share of composite score".
+    shortShare: "composite score",
   },
   population: {
     label: "Population",
     description: "Share of world's people",
     noun: "population",
+    shortShare: "share of population",
+    // A country's own figure, beside its share in the gaps by year's
+    // calculation. The composite score has none.
+    formatFigure: compact,
   },
   gdp: {
     label: "GDP",
     description: "Share of world economy",
     noun: "GDP",
+    shortShare: "share of world GDP",
+    formatFigure: dollars => `$${compact(dollars)}`,
   },
   conflict_deaths: {
     label: "Conflict deaths",
     description: "Share of armed conflict deaths",
     noun: "conflict deaths",
+    shortShare: "share of conflict deaths",
+    formatFigure: compact,
   },
 };

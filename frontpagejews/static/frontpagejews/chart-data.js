@@ -22,17 +22,31 @@ export function countryNameInSentence(data, code) {
 // Each period's measures for every country, for the gaps by year
 // (gaps-dots-chart.js), which picks its countries by their largest year,
 // so one's there in its small years too:
-// [{ year: "2015", measures: [...] }, ...], the last 12 months as LAST_MONTHS,
-// the measures as countryMeasures gives them.
+// [{ year: "2015", measures: [...], compositeParts: {...} }, ...], the last 12
+// months as LAST_MONTHS. The measures as countryMeasures gives them, and for
+// the composite, compositeParts, each country's figures and percentages for
+// the benchmarks it averages:
+// { population: { figures: { ISR: 10e6, ... }, percentages: { ISR: 0.001, ... } }, ... },
+// or null for another benchmark.
 // lastMonthsName: what to call the last 12 months, LAST_MONTHS in formats.js.
 export function measuresByYear(data, selectedOutlets, benchmark, lastMonthsName) {
   const years = [];
   for (const period of data.periods) {
     const benchmarkFigures = withComposite(period.benchmark_figures, Object.keys(data.names), COMPOSITE_WEIGHTS);
+    const compositeParts = benchmark === "composite" ? compositePartsFrom(benchmarkFigures) : null;
     const measures = countryMeasures(data, period.mentions_by_outlet, benchmarkFigures[benchmark], selectedOutlets);
-    years.push({ year: period.year ?? lastMonthsName, measures });
+    years.push({ year: period.year ?? lastMonthsName, measures, compositeParts });
   }
   return years;
+}
+
+function compositePartsFrom(benchmarkFigures) {
+  const percentagesOf = percentagesByBenchmark(benchmarkFigures, COMPOSITE_WEIGHTS);
+  const parts = {};
+  for (const benchmark of Object.keys(COMPOSITE_WEIGHTS)) {
+    parts[benchmark] = { figures: benchmarkFigures[benchmark], percentages: percentagesOf[benchmark] };
+  }
+  return parts;
 }
 
 // Each mentioned country's measures over a period: its share of coverage
