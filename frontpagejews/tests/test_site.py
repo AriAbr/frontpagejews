@@ -125,6 +125,13 @@ def describe_site_data():
 
         assert last_12_months_mentions()["abc"] == {"ISR": 12, "CHN": 3}
 
+    def test_counts_the_nyts_palestine_as_israel():
+        """The NYT tags Gaza and the West Bank as Palestine"""
+        cache_day("2026-09-22", {"abcnews.go.com": {"ISR": 10}})
+        cache_nyt_day("2026-09-22", {"ISR,PSE": 2, "PSE": 1, "CHN": 1})
+
+        assert last_12_months_mentions()["nyt"] == {"ISR": 3, "CHN": 1}
+
     def test_adds_palestines_figures_to_israels():
         """The World Bank's Palestine covers Gaza and the West Bank"""
         cache_day("2026-09-22", {"abcnews.go.com": {"ISR": 10}})
