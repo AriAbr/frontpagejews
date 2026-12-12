@@ -15,16 +15,29 @@ export function drawSummaryBar({ benchmarkDisplaySettings, selectedOutlets, outl
 
   // Shown once the masthead has gone up behind where the bar sits, so what's
   // below the masthead, the chart, shows just below the bar rather
-  // than behind it. Not before, since until then they say the same.
+  // than behind it. Not before, since until then they say the same. On a phone, where the bar
+  // is only the site's name (dashboard.css), once the masthead's own has.
+  // Again whenever the bar changes size, as it does when the window's resized past a
+  // phone's width.
   const bar = document.getElementById("summary-bar");
-  // For the CSS, so a jump to a heading stops below the bar, not behind it.
-  document.documentElement.style.setProperty("--summary-bar-height", `${bar.offsetHeight}px`);
-  const replaced = document.querySelector(".masthead");
-  const replacedObserver = new IntersectionObserver(([entry]) => {
-    bar.classList.toggle("shown", !entry.isIntersecting);
-  }, { rootMargin: `-${bar.offsetHeight}px 0px 0px 0px` });
-  replacedObserver.observe(replaced);
-  untilNextDrawing(() => replacedObserver.disconnect());
+  let replacedObserver = null;
+  const watchReplaced = () => {
+    // For the CSS, so a jump to a heading stops below the bar, not behind it.
+    document.documentElement.style.setProperty("--summary-bar-height", `${bar.offsetHeight}px`);
+    const isOnlyName = document.getElementById("summary").offsetHeight === 0;
+    const replaced = document.querySelector(isOnlyName ? ".masthead h1" : ".masthead");
+    replacedObserver?.disconnect();
+    replacedObserver = new IntersectionObserver(([entry]) => {
+      bar.classList.toggle("shown", !entry.isIntersecting);
+    }, { rootMargin: `-${bar.offsetHeight}px 0px 0px 0px` });
+    replacedObserver.observe(replaced);
+  };
+  const barResizeObserver = new ResizeObserver(watchReplaced);
+  barResizeObserver.observe(bar);
+  untilNextDrawing(() => {
+    barResizeObserver.disconnect();
+    replacedObserver?.disconnect();
+  });
 }
 
 function element(tag, text) {

@@ -8,6 +8,8 @@ import { compact } from "./formats.js";
 export const BENCHMARK_DISPLAY_SETTINGS = {
   composite: {
     label: "Composite score",
+    // Where there's little room, in the gaps by year's calculation on a phone.
+    phoneLabel: "Composite",
     description: "Population + GDP + deaths",
     // Fills in the page's text: "coverage vs composite score".
     noun: "composite score",
@@ -20,6 +22,7 @@ export const BENCHMARK_DISPLAY_SETTINGS = {
   },
   population: {
     label: "Population",
+    phoneLabel: "Pop.",
     description: "Share of world's people",
     noun: "population",
     shortShare: "share of population",
@@ -29,6 +32,7 @@ export const BENCHMARK_DISPLAY_SETTINGS = {
   },
   gdp: {
     label: "GDP",
+    phoneLabel: "GDP",
     description: "Share of world economy",
     noun: "GDP",
     shortShare: "share of world GDP",
@@ -36,6 +40,7 @@ export const BENCHMARK_DISPLAY_SETTINGS = {
   },
   conflict_deaths: {
     label: "Conflict deaths",
+    phoneLabel: "Deaths",
     description: "Share of armed conflict deaths",
     noun: "conflict deaths",
     shortShare: "share of conflict deaths",
