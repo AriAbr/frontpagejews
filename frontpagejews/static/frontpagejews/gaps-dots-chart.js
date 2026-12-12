@@ -47,7 +47,7 @@
 import { ANIMATION, axisWidth, BACKGROUND, COLORS, drawArrow, fadeScrollEdges, FOREGROUND, pinnedAxis } from "./chart-common.js";
 import { BENCHMARK_DISPLAY_SETTINGS } from "./benchmark-display-settings.js";
 import { drawingSignal, untilNextDrawing } from "./drawing.js";
-import { LAST_MONTHS, percent } from "./formats.js";
+import { LAST_MONTHS, capitalize, percent } from "./formats.js";
 import { distanceFromLine, multipleEquation, multipleLabel } from "./multiples.js";
 
 // The coverage or benchmark percentage a country needs in any one year to be in the chart.
@@ -143,10 +143,15 @@ const SPEED_WINDOW_MS = 80;
 const SETTLE_MS = 100;
 // How long a dot stays hovered once the pointer's off it, to get to the panel.
 const LET_GO_MS = 150;
-// The panel's small graph's height, in pixels.
+// The panel's small graph's height, in pixels, and on a phone, where it's shorter so that it
+// and the chart both fit in the window.
 const SMALL_GRAPH_HEIGHT = 80;
+const PHONE_SMALL_GRAPH_HEIGHT = 72;
 // In a window narrower than this, the label at the panel's dot is on two lines.
 const NARROW_WINDOW_WIDTH = 700;
+// Where the composite score's calculation has short labels, so its parts and the division
+// fit side by side (dashboard.css).
+const PHONE_WINDOW = "(max-width: 559px)";
 // The room left of the small graph for its scale, the room around its lines for the
 // marked year's dots and the scale's text, those dots' radius, and its lines' width and
 // the benchmark's dashes.
@@ -698,32 +703,41 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     name.style.color = color;
     heading.append(name, ` in ${yearInSentence(dot)}`);
 
-    const graphAndKey = document.createElement("div");
-    graphAndKey.className = "graph-and-key";
-    graphAndKey.append(graphKey(color, benchmarkDisplaySettings));
+    const isPhone = matchMedia(PHONE_WINDOW).matches;
+    const hasShortLabels = isPhone && Boolean(dot.compositeParts);
+    const graphColumn = document.createElement("div");
 
     const multiple = dot.mentionsPercentage / dot.benchmarkPercentage;
     const benchmarkFigure = benchmarkDisplaySettings.formatFigure?.(dot.benchmarkFigure) ?? null;
+    const shortLabels = hasShortLabels ? { coverageLabel: "Coverage", benchmarkLabel: benchmarkDisplaySettings.phoneLabel } : {};
     const division = document.createElement("div");
     division.className = "division";
-    division.append(...multipleEquation({ ...dot, multiple }, benchmarkDisplaySettings, { benchmarkFigure, roundingNote: "Calculated before rounding" }));
+    division.append(...multipleEquation({ ...dot, multiple }, benchmarkDisplaySettings, { benchmarkFigure, roundingNote: "Calculated before rounding", ...shortLabels }));
+    // The division's labels are the small graph's key, each share with its line.
+    const [topLabel, bottomLabel] = division.querySelectorAll(".label");
+    // The larger share's on top.
+    const isUnder = multiple < 1;
+    // Capitalized here, as dashboard.css can't with a line before the text.
+    topLabel.replaceChildren(lineSwatch(color, isUnder ? "dashed" : "solid"), capitalize(topLabel.textContent));
+    bottomLabel.replaceChildren(lineSwatch(color, isUnder ? "solid" : "dashed"), capitalize(bottomLabel.textContent));
 
     const breakdown = document.createElement("div");
     breakdown.className = "breakdown";
-    if (dot.compositeParts) breakdown.append(compositePartsList(dot));
+    if (dot.compositeParts) breakdown.append(compositePartsList(dot, hasShortLabels));
     breakdown.append(division);
 
     const calculation = document.createElement("div");
     calculation.className = "calculation";
     // In the order it's worked out: the score's parts, the division, and then every year's.
-    calculation.append(heading, breakdown, graphAndKey);
+    calculation.append(heading, breakdown, graphColumn);
     panel.append(calculation);
 
     // Once it's in the page, to be as wide as its column. At least enough to draw it while
     // the page is hidden, when that has no width.
-    const graphWidth = Math.max(80, graphAndKey.clientWidth);
+    const graphWidth = Math.max(80, graphColumn.clientWidth);
+    const graphHeight = isPhone ? PHONE_SMALL_GRAPH_HEIGHT : SMALL_GRAPH_HEIGHT;
     const countryDots = dots.filter(other => other.code === dot.code);
-    graphAndKey.append(smallPercentagesGraph({ years, countryDots, markedDot: dot, color, scaleTop: smallGraphScaleTop, graphWidth, graphHeight: SMALL_GRAPH_HEIGHT }));
+    graphColumn.append(smallPercentagesGraph({ years, countryDots, markedDot: dot, color, scaleTop: smallGraphScaleTop, graphWidth, graphHeight }));
     // Last, once everything's where it'll be.
     if (dot.compositeParts) calculation.append(scoreConnector(calculation, dot));
   }
@@ -1435,7 +1449,7 @@ const pinnedAndHoveredInFront = {
 //   population          1.6%   120M
 //   GDP                0.15%  $110B
 //   conflict deaths    55.1%   130K
-function compositePartsList(dot) {
+function compositePartsList(dot, hasShortLabels) {
   const list = document.createElement("div");
   list.className = "composite-parts";
   const addCell = (className, text) => {
@@ -1445,10 +1459,12 @@ function compositePartsList(dot) {
     list.append(cell);
   };
   for (const [benchmark, { figures, percentages }] of Object.entries(dot.compositeParts)) {
-    const { noun, formatFigure } = BENCHMARK_DISPLAY_SETTINGS[benchmark];
-    addCell("part", noun);
-    addCell("percentage", percent(percentages[dot.code]));
+    const { noun, phoneLabel, formatFigure } = BENCHMARK_DISPLAY_SETTINGS[benchmark];
+    addCell("part", hasShortLabels ? phoneLabel : noun);
+    // The figure, then its share of the world's, which is what's averaged, beside the
+    // bracket to the score.
     addCell("figure", formatFigure(figures[dot.code]));
+    addCell("percentage", percent(percentages[dot.code]));
   }
   return list;
 }
@@ -1478,7 +1494,8 @@ function scoreConnector(calculation, dot) {
   // goes around on the right.
   const isBeside = listRight < scoreLeft;
   const startX = isBeside ? xOf(scoreLeft - CONNECTOR_GAP) : xOf(scoreRight + CONNECTOR_GAP);
-  const startY = middleOf(score);
+  // Level with the score's line in the key, the label's swatch.
+  const startY = middleOf(scoreLabel.querySelector(".swatch") ?? score);
   const bracketTop = middleOf(list.firstElementChild);
   const bracketBottom = middleOf(list.lastElementChild);
   const bracketMiddle = Math.floor((bracketTop + bracketBottom) / 2) + 0.5;
@@ -1488,9 +1505,10 @@ function scoreConnector(calculation, dot) {
   // Where the line turns to go up or down to the bracket's middle.
   const turnX = isBeside ? Math.round((startX + bracketX) / 2) + 0.5 : bracketX + BRACKET_DEPTH;
   const line = [[startX, startY], [turnX, startY], [turnX, bracketMiddle], [bracketX, bracketMiddle]];
-  // Level with the bracket's middle, it has no turns.
+  // Level with the bracket's middle, it has no turns, and meets the bracket where it's level
+  // with the score's line, off its middle by under a pixel.
   const isLevel = Math.abs(startY - bracketMiddle) <= 1;
-  const straightLine = [[startX, bracketMiddle], [bracketX, bracketMiddle]];
+  const straightLine = [[startX, startY], [bracketX, startY]];
   const bracket = [[bracketEnds, bracketTop], [bracketX, bracketTop], [bracketX, bracketBottom], [bracketEnds, bracketBottom]];
   const connector = svgElement("svg", { class: "score-connector", "aria-hidden": "true" });
   connector.append(svgElement("path", { d: roundedPath(isLevel ? straightLine : line) + roundedPath(bracket) }));
@@ -1567,23 +1585,7 @@ function smallPercentagesGraph({ years, countryDots, markedDot, color, scaleTop,
   return graph;
 }
 
-// Which of the small graph's lines is which.
-function graphKey(color, benchmarkDisplaySettings) {
-  const key = document.createElement("div");
-  key.className = "key";
-  const lines = [
-    { style: "solid", label: "Coverage" },
-    { style: "dashed", label: benchmarkDisplaySettings.label },
-  ];
-  for (const { style, label } of lines) {
-    const line = document.createElement("div");
-    line.append(lineSwatch(color, style), label);
-    key.append(line);
-  }
-  return key;
-}
-
-// A short sample of a line in the small graph, "solid" or "dashed".
+// A short sample of a line in the small graph, "solid" or "dashed", for the division's labels.
 function lineSwatch(color, style) {
   const swatch = document.createElement("span");
   swatch.className = `swatch ${style}`;

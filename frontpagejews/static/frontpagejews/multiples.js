@@ -44,11 +44,10 @@ export function multipleLabel(multiple) {
 export function multipleEquation(
   { mentionsPercentage, benchmarkPercentage, multiple },
   benchmarkDisplaySettings,
-  { benchmarkFigure = null, roundingNote } = {},
+  { benchmarkFigure = null, coverageLabel = "share of coverage", benchmarkLabel = benchmarkDisplaySettings.shortShare, roundingNote } = {},
 ) {
-  let benchmarkLabel = benchmarkDisplaySettings.shortShare;
   if (benchmarkFigure !== null) benchmarkLabel += ` (${benchmarkFigure})`;
-  const coverage = { number: shareForDivision(mentionsPercentage), label: "share of coverage" };
+  const coverage = { number: shareForDivision(mentionsPercentage), label: coverageLabel };
   const benchmark = { number: shareForDivision(benchmarkPercentage), label: benchmarkLabel };
   if (!Number.isFinite(multiple)) {
     return equationElements({
