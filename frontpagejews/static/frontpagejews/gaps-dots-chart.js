@@ -16,19 +16,24 @@
 //
 // Under the chart, in the same card, is a button to zoom.
 //
-// Four countries have a color: Israel and the three most covered, so it's not too much to
-// take in at once (see highlightedColors). Hovering one of a country's dots grows its dots
-// in every year, white if it has no color. A country's dots in back-to-back years are
-// joined by a line under them, faint for the gray, in its color for the rest; a year
-// without a dot leaves a break. Each colored country, and the hovered one, has its name
-// at the end of its line.
+// The countries with a color are picked over the card, beside the page's other choices:
+// a button shows them, and opens a panel with every country's name (see
+// drawCountryNames). Hovering a name, or one of the country's dots, grows its dots in
+// every year, white if it has no color, and clicking it gives it a color, which clicking
+// its name again takes away: up to MAX_PICKED countries besides Israel, which always has
+// its own, the first picked making room for one more. It starts with only four, so it's not
+// too much to take in at once (see highlightedColors). A country's dots in back-to-back
+// years are joined by a line under them, faint for the gray, in its color for the rest;
+// a year without a dot leaves a break. Each colored country, and the hovered one, has
+// its name at the end of its line.
 //
-// Moving along a country's line takes it from year to year. The pointer can go to the
-// panel without the lines it crosses taking over, unless it slows down.
+// Moving along a country's line takes it from year to year, as do the panel's buttons and
+// the arrow keys, which also go from country to country in the same year. The pointer can
+// go to the panel without the lines it crosses taking over, unless it slows down.
 //
 // On a phone, the years keep a readable distance from each other and the chart
 // scrolls sideways, starting at the latest, with the left axis staying in view. A
-// tap picks a dot.
+// tap picks a dot, and the panel's buttons scroll to the next.
 //
 // The multiples are in the gaps chart's steps, not on a log scale, so one
 // country far out (Ethiopia at 85× under in 2022) would squeeze every other
@@ -43,10 +48,15 @@ import { distanceFromLine, multipleLabel } from "./multiples.js";
 
 // The coverage or benchmark percentage a country needs in any one year to be in the chart.
 const MIN_PERCENTAGE = 0.02;
-// For the countries other than Israel, in this order: checked with the dataviz palette
-// validator against the page's background, next to Israel's color, for color blindness too.
-const OTHER_HIGHLIGHT_COLORS = ["#00a888", "#9887ef", "#e24d8b", "#0aac23"];
-// How many countries have one.
+// For the countries other than Israel, in this order: checked with the dataviz palette validator against the
+// page's background, next to Israel's color, for color
+// blindness too.
+const OTHER_HIGHLIGHT_COLORS = ["#00a888", "#9887ef", "#e24d8b", "#0aac23", "#d97706"];
+// Every color a country can be given, in the order they're handed out.
+const PIN_COLORS = [COLORS.focus, ...OTHER_HIGHLIGHT_COLORS];
+// How many countries can be picked: one for each color but Israel's.
+const MAX_PICKED = PIN_COLORS.length - 1;
+// How many countries start with one.
 const STARTING_COLORS = 4;
 const PINNED_DOT_RADIUS = 4;
 const HOVERED_GRAY_DOT_RADIUS = 4.5;
@@ -168,6 +178,10 @@ function multipleOf(steps) {
   return steps >= 0 ? steps + 1 : 1 / (1 - steps);
 }
 
+// The countries with a color, by code, with their colors, once the visitor's changed them,
+// so they're kept when another choice changes.
+let pickedColors = null;
+
 // years: from measuresByYear in chart-data.js, the last of them the last 12 months.
 export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focus }) {
   const canvas = document.getElementById("gaps-dots-chart");
@@ -200,7 +214,8 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   const bigEnoughInAnyYear = new Set(years.flatMap(year => year.measures.filter(passesCutoff)).map(country => country.code));
   const dots = allDots.filter(dot => bigEnoughInAnyYear.has(dot.code));
   const inChart = new Set(dots.map(dot => dot.code));
-  const pinned = highlightedColors(dots, focus);
+  const pinned = pickedColors ? new Map([...pickedColors].filter(([code]) => inChart.has(code))) : highlightedColors(dots, focus);
+  if (inChart.has(focus.code)) pinned.set(focus.code, COLORS.focus);
 
   for (const countryDots of Map.groupBy(dots, dot => dot.code).values()) {
     // In order of year, as the dots are.
@@ -321,11 +336,28 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     { signal: drawingSignal(), passive: true },
   );
 
-  // The pointer's moves over the last moment, over the chart, what to do
+  // The pointer's moves over the last moment, over the chart or the names, what to do
   // once it stops, and letting go of the hovered dot once it's been off it a moment.
   let recentMoves = [];
   let settleTimer = null;
   let letGoTimer = null;
+  const nameButtons = drawCountryNames(inChart, names, focus, {
+    onClick: (event, code) => {
+      // A finger doesn't hover the one it picks first.
+      if (event.pointerType === "touch" && !pinned.has(code)) hoverName(code);
+      togglePinned(code);
+    },
+  });
+  const namesElement = document.getElementById("gaps-dots-countries");
+  namesElement.addEventListener("pointermove", event => {
+    if (event.pointerType === "touch") return;
+    clearTimeout(settleTimer);
+    clearTimeout(letGoTimer);
+    hoverName(event.target.closest(".country-name")?.dataset.code ?? null);
+  });
+  namesElement.addEventListener("pointerleave", event => {
+    if (event.pointerType !== "touch") letGoSoon();
+  });
   // The pointer on the panel hovers its dot.
   panel.addEventListener(
     "pointerenter",
@@ -347,12 +379,28 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   document.addEventListener(
     "pointerdown",
     event => {
-      if (event.target !== canvas && !event.target.closest?.("#gaps-dots-panel")) setHovered(null);
+      if (event.target !== canvas && !event.target.closest?.(".country-name, #gaps-dots-panel")) setHovered(null);
     },
     { signal: drawingSignal() },
   );
+  showPinned();
+  showCursor();
   drawSentenceAndPanel();
+  showCutoffNote(benchmarkDisplaySettings);
+  setUpCountriesDropdown({ onResize: showPickedInToggle });
   showZoomButton();
+
+  // Hovers a country by its name, at its dot nearest the year the panel's on, or with
+  // null, nothing.
+  function hoverName(code) {
+    if (code === null) {
+      setHovered(null);
+      return;
+    }
+    const yearsFromPanel = dot => Math.abs(dot.yearIndex - panelDot.yearIndex);
+    const countryDots = dots.filter(dot => dot.code === code);
+    hoverDot(countryDots.reduce((a, b) => (yearsFromPanel(b) < yearsFromPanel(a) ? b : a)));
+  }
 
   // The zoom button, if any dot's past the edge: zooming out to show
   // them all where they really are, or back.
@@ -443,11 +491,19 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     recentMoves = [];
     letGoSoon();
   });
-  // A tap picks the dot nearest it, as moving the pointer does.
   listen("click", event => {
-    if (event.pointerType !== "touch") return;
-    hoverNearest({ x: event.offsetX, y: event.offsetY }, TAP_REACH);
-    if (hoveredDot && isByScrollEdge(hoveredDot)) scrollToDot(hoveredDot);
+    // A tap is for the panel. On a phone, colors are given by the names.
+    if (event.pointerType === "touch") {
+      hoverNearest({ x: event.offsetX, y: event.offsetY }, TAP_REACH);
+      if (hoveredDot && isByScrollEdge(hoveredDot)) scrollToDot(hoveredDot);
+      return;
+    }
+    // Gives the hovered country a color. One that has a color keeps it, since clicking a
+    // line doesn't look like a way to take it out: unchecking its name does that.
+    const position = { x: event.offsetX, y: event.offsetY };
+    const isOnHovered = distanceToHovered(position) <= KEEP_HOVERED_DISTANCE;
+    if (!isOnHovered) hoverNearest(position);
+    if (hoveredDot && !pinned.has(hoveredDot.code)) togglePinned(hoveredDot.code);
   });
   untilNextDrawing(() => {
     cancelAnimationFrame(zoomFrame);
@@ -546,8 +602,124 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     if (code === hoveredCode) return;
     hoveredCode = code;
     chart.$hoveredCode = code;
+    for (const [buttonCode, button] of nameButtons) button.classList.toggle("hovered", buttonCode === code);
+    showCursor();
     chart.update("growHovered");
   }
+
+  // A hand, over a country that a click gives a color.
+  function showCursor() {
+    canvas.style.cursor = hoveredCode && !pinned.has(hoveredCode) ? "pointer" : "";
+  }
+
+  function togglePinned(code) {
+    // Israel always has its color.
+    if (code === focus.code) return;
+    if (pinned.has(code)) {
+      pinned.delete(code);
+    } else {
+      // Past the most there can be, the one picked first makes room.
+      const picked = [...pinned.keys()].filter(pinnedCode => pinnedCode !== focus.code);
+      if (picked.length >= MAX_PICKED) pinned.delete(picked[0]);
+      const used = new Set([COLORS.focus, ...pinned.values()]);
+      pinned.set(code, PIN_COLORS.find(color => !used.has(color)));
+    }
+    pickedColors = new Map(pinned);
+    placeDots(dots, shownEdge, pinned);
+    showPinned();
+    showCursor();
+    drawSentenceAndPanel();
+    chart.update("growHovered");
+  }
+
+  // Each name checked in its country's color, or unchecked without one.
+  function showPinned() {
+    for (const [code, button] of nameButtons) {
+      const color = pinned.get(code);
+      button.classList.toggle("colored", Boolean(color));
+      button.setAttribute("aria-pressed", String(Boolean(color)));
+      if (color) button.style.setProperty("--country-color", color);
+      else button.style.removeProperty("--country-color");
+    }
+    showPickedInToggle();
+  }
+
+  // The countries with a color, in the button that opens the names: as many as fit, and
+  // how many more there are ("+2").
+  function showPickedInToggle() {
+    const toggle = document.getElementById("countries-toggle");
+    const pickedNames = [...pinned].map(([code, color]) => {
+      const dot = document.createElement("span");
+      dot.className = "dot";
+      dot.style.background = color;
+      const pickedName = document.createElement("span");
+      pickedName.className = "picked-name";
+      pickedName.append(dot, names[code] ?? code);
+      return pickedName;
+    });
+    const list = document.createElement("span");
+    list.className = "picked-names";
+    list.append(...pickedNames);
+    toggle.replaceChildren(list);
+
+    const moreCount = document.createElement("span");
+    moreCount.className = "more-count";
+    let hiddenCount = 0;
+    while (list.scrollHeight > list.clientHeight + 1 && hiddenCount < pickedNames.length - 1) {
+      hiddenCount += 1;
+      pickedNames.at(-hiddenCount).remove();
+      moreCount.textContent = `+${hiddenCount}`;
+      list.append(moreCount);
+    }
+  }
+}
+
+// The button showing the picked countries opens the panel to pick them in, which stays
+// open from one pick to the next. onResize: called when the button's width changes.
+function setUpCountriesDropdown({ onResize }) {
+  const toggle = document.getElementById("countries-toggle");
+  const panel = document.getElementById("gaps-dots-countries");
+  const dropdown = panel.parentElement;
+  const setOpen = isOpen => {
+    panel.hidden = !isOpen;
+    toggle.setAttribute("aria-expanded", String(isOpen));
+  };
+  const closeToToggle = () => {
+    setOpen(false);
+    toggle.focus({ preventScroll: true });
+  };
+
+  const doneButton = document.createElement("button");
+  doneButton.type = "button";
+  doneButton.className = "done";
+  doneButton.textContent = "Done";
+  doneButton.addEventListener("click", closeToToggle);
+  panel.append(doneButton);
+
+  toggle.addEventListener("click", () => setOpen(panel.hidden));
+  dropdown.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !panel.hidden) closeToToggle();
+  });
+  // Closes when a click or focus lands anywhere else.
+  document.addEventListener(
+    "click",
+    event => {
+      if (!dropdown.contains(event.target)) setOpen(false);
+    },
+    { signal: drawingSignal() },
+  );
+  dropdown.addEventListener("focusout", event => {
+    if (event.relatedTarget && !dropdown.contains(event.relatedTarget)) setOpen(false);
+  });
+
+  let toggleWidth = toggle.clientWidth;
+  const resizeObserver = new ResizeObserver(() => {
+    if (toggle.clientWidth === toggleWidth) return;
+    toggleWidth = toggle.clientWidth;
+    onResize();
+  });
+  resizeObserver.observe(toggle);
+  untilNextDrawing(() => resizeObserver.disconnect());
 }
 
 // A magnifying glass with a plus in it, to zoom in, or a minus, to zoom out.
@@ -575,9 +747,10 @@ function setChartWidth(scrollArea, yearCount) {
   wasScrollable = isScrollable;
 }
 
-// The countries with a color, by code, with their colors: Israel, which the sentence and
-// the panel open on, and then the most covered over the years, up to STARTING_COLORS of
-// them: countries people know from the news, picked without regard to their gaps.
+// The countries starting with a color, by code, with their colors: Israel, which the
+// sentence and the panel open on, and then the most
+// covered over the years, up to STARTING_COLORS of them: countries people know from the
+// news, picked without regard to their gaps.
 function highlightedColors(dots, focus) {
   const inChart = new Set(dots.map(dot => dot.code));
   const colors = new Map();
@@ -632,6 +805,40 @@ function yearInSentence(dot) {
   return dot.isLastMonths ? "the last 12 months" : dot.year;
 }
 
+// The names of the countries to compare Israel against, in the panel over the chart, in
+// alphabetical order, each a button. Israel, always in color, isn't one to pick. Returns
+// each button, by code.
+function drawCountryNames(codes, names, focus, { onClick }) {
+  const heading = document.createElement("h3");
+  const focusName = document.createElement("strong");
+  focusName.textContent = focus.name;
+  focusName.style.color = COLORS.focus;
+  heading.append(`Select up to ${MAX_PICKED} countries to compare against `, focusName);
+  const list = document.createElement("ul");
+  const buttons = new Map();
+  const nameOf = code => names[code] ?? code;
+  const otherCodes = [...codes].filter(code => code !== focus.code);
+  for (const code of otherCodes.sort((a, b) => nameOf(a).localeCompare(nameOf(b)))) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "country-name";
+    const label = document.createElement("span");
+    label.className = "label";
+    label.textContent = nameOf(code);
+    // A long one's cut off.
+    button.title = nameOf(code);
+    button.append(label);
+    button.dataset.code = code;
+    button.addEventListener("click", event => onClick(event, code));
+    const item = document.createElement("li");
+    item.append(button);
+    list.append(item);
+    buttons.set(code, button);
+  }
+  document.getElementById("gaps-dots-countries").replaceChildren(heading, list);
+  return buttons;
+}
+
 // Places the dots for a chart showing as far as the edge either way: one past
 // it sits on it, as an arrow. pinned: the countries with a color, by code, whose dots are
 // kept off each other. Returns the axis's range for them, {min, max}.
@@ -651,6 +858,14 @@ function placeDots(dots, edge, pinned) {
   const minGapApart = ((range.max - range.min) * DOT_ROOM) / PLOT_HEIGHT;
   for (const yearDots of Map.groupBy(dots, dot => dot.yearIndex).values()) spreadSideways(yearDots.filter(dot => pinned.has(dot.code)), minGapApart);
   return range;
+}
+
+// Which countries there are to pick from, under their names.
+function showCutoffNote({ noun }) {
+  const note = document.createElement("p");
+  note.className = "note";
+  note.textContent = `Includes countries with at least ${MIN_PERCENTAGE * 100}% of coverage or ${noun} in any year.`;
+  document.getElementById("gaps-dots-countries").append(note);
 }
 
 // A Chart.js plugin writing the left axis's labels, all centered across it: a number

@@ -3,8 +3,8 @@
    --focus is Israel's color in the charts, light enough to read as text on
    the background (4.75:1). --warning is amber, for the page's own errors. */
 :root { color-scheme: dark; --bg: #1c1917; --fg: #f5f5f4; --muted: #a8a29e; --prose: #d6d3d1; --border: #44403c; --focus: #3b82f6; --warning: #f59e0b; }
-/* The arrow on each control that opens a list: the benchmark and the
-   outlets. A background, so its color is --muted written out. */
+/* The arrow on each control that opens a list: the countries, the benchmark
+   and the outlets. A background, so its color is --muted written out. */
 :root { --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a8a29e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 /* The header's "How this works" link scrolls down to the About section. */
 html { scroll-behavior: smooth; }
@@ -102,10 +102,10 @@ h1 { font-size: 1.4rem; margin: 0; }
 .epigraph figcaption { color: var(--muted); font-size: 0.85rem; }
 p { color: var(--muted); margin: 0 0 16px; }
 a { color: inherit; }
-/* The controls are the chart's title: "Coverage in [All 7 outlets] vs
-   [Composite score]", in one row where they fit. On a phone, stacked, each
-   heading beside its box, and every box the same width: headings in one
-   column, boxes in the other. */
+/* The controls are the chart's title: "Coverage of [Israel…] in [All 7 outlets]
+   vs [Composite score]", in one row where they fit, the countries' box taking
+   what the others leave. On a phone, stacked, each heading beside its box,
+   and every box the same width: headings in one column, boxes in the other. */
 .controls { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-top: 24px; }
 .controls > * { display: flex; align-items: center; gap: 10px; }
 .controls .heading { font-size: 1.1rem; font-weight: 600; white-space: nowrap; }
@@ -118,8 +118,9 @@ a { color: inherit; }
    jump. */
 #benchmark-toggle { min-height: calc(1.5em + 8px); }
 #benchmark-toggle .description { display: none; }
-/* Stacked, the boxes fill the column on a phone, up to a width that still
-   reads as a box on a tablet. */
+/* In one row, from where there's room for the countries' box to show a
+   few names. Stacked, the boxes fill the column on a phone, up to a width that
+   still reads as a box on a tablet. */
 @media (max-width: 1009px) {
   .controls { display: grid; grid-template-columns: max-content minmax(0, 320px); gap: 8px 12px; }
   .controls .heading { text-align: right; }
@@ -137,14 +138,27 @@ a { color: inherit; }
 #benchmark-list a { display: block; padding: 5px 10px; color: inherit; text-decoration: none; white-space: nowrap; }
 #benchmark-list a:hover, #benchmark-list a:focus { background: var(--border); outline: none; }
 #benchmark-list .current .label { font-weight: 600; }
-/* The outlets' checkboxes, under their button. */
+/* The countries in color, in as much of the row as the others leave. The button keeps its
+   height however many there are, so the chart doesn't move as they're picked. */
+.countries-dropdown { position: relative; }
+#countries-toggle { display: block; box-sizing: border-box; width: 100%; padding: 3px 28px 3px 10px; font: inherit; text-align: left; color: var(--fg); cursor: pointer;
+                    background: var(--bg) var(--chevron) no-repeat right 10px center; border: 1px solid var(--border); border-radius: 6px; }
+/* Its height while it's empty too, before the script fills it in. */
+#countries-toggle { min-height: calc(1.5em + 8px); }
+.picked-names { display: flex; flex-wrap: wrap; column-gap: 14px; height: 1.5em; line-height: 1.5; overflow: hidden; }
+.picked-name { white-space: nowrap; }
+.more-count { color: var(--muted); }
+#gaps-dots-countries { position: absolute; z-index: 10; left: 0; right: 0; box-sizing: border-box; margin-top: 2px; padding: 12px 14px;
+                       background: var(--bg); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.15); }
+#gaps-dots-countries[hidden] { display: none; }
+/* The outlets' checkboxes, under their button, like the countries' panel. */
 .outlets-dropdown { position: relative; }
 .outlets { position: absolute; z-index: 10; left: 0; min-width: 100%; box-sizing: border-box; margin-top: 2px; padding: 6px 12px;
            display: flex; flex-direction: column; gap: 4px; background: var(--bg);
            border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.15); }
 .outlets[hidden] { display: none; }
 .outlets label { white-space: nowrap; }
-.outlets .done { align-self: flex-end; margin-top: 4px; font: inherit; font-size: 0.85rem; padding: 2px 12px; cursor: pointer;
+:is(.outlets, #gaps-dots-countries) .done { align-self: flex-end; margin-top: 4px; font: inherit; font-size: 0.85rem; padding: 2px 12px; cursor: pointer;
                  background: var(--border); color: var(--fg); border: 0; border-radius: 6px; }
 .chart { position: relative; }
 /* While the data loads, a bar slides along the top of the window, over the
@@ -169,6 +183,19 @@ html.drawing body::before, html:has(#charts.loading:not([hidden])) body::before 
 h2 { font-size: 1.1rem; margin: 40px 0 4px; }
 /* The controls are the chart's title, so its heading is only for screen readers. */
 #gaps-by-year-section h2 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (min-width: 1010px) {
+  .countries-control { flex: 1; min-width: 0; }
+  .countries-dropdown { flex: 1; min-width: 0; }
+}
+@media (max-width: 1009px) {
+  /* Two lines, for the few it starts with. */
+  .picked-names { height: 3em; }
+  #countries-toggle { min-height: calc(3em + 8px); }
+  /* The panel as wide as the headings and the boxes together. */
+  .controls { position: relative; }
+  .countries-dropdown { position: static; }
+  #gaps-dots-countries { max-width: 480px; }
+}
 /* Holding its room while the data loads. */
 #charts.loading #gaps-by-year-section { visibility: hidden; }
 /* The chart's y-axis beside its scrolling plot, so the scrollbar runs only
@@ -197,6 +224,8 @@ h2 { font-size: 1.1rem; margin: 40px 0 4px; }
    make the box scroll. */
 #gaps-dots-scroll .chart.gaps-dots { width: max(100cqw + var(--axis-width), var(--min-width)); overflow: hidden; }
 #gaps-dots-zoom[hidden] { display: none; }
+/* A country's color, beside its name in the countries' box. */
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
 /* Under the gaps by year: the button to zoom, on the right. */
 #gaps-dots-panel { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; align-content: start; box-sizing: border-box;
                    font-size: 0.8rem; line-height: 1.6; color: var(--muted); }
@@ -232,7 +261,7 @@ code { font-size: 0.9em; }
 .signup-status:empty { display: none; }
 .signup .signup-status { color: var(--fg); margin: 0; }
 /* The cards that float over the page: the signup, and the note that someone's
-   on the list. Above the summary bar, and on a phone
+   on the list. Above the summary bar and the countries' panel, and on a phone
    across the screen. This is their look; each sets where it sits below. */
 .floating-card { position: fixed; z-index: 30; right: 16px; width: 340px; max-width: calc(100% - 32px);
                  box-sizing: border-box; padding: 14px 16px; background: var(--bg);
@@ -303,3 +332,25 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border
 #gaps-dots-sentence .name { color: color-mix(in srgb, var(--country-color) 75%, var(--fg)); }
 #gaps-dots-card > .scatter-row { padding: 12px 12px 0; }
 #gaps-dots-panel { padding: 4px 24px 16px; }
+:is(#gaps-dots-panel, #gaps-dots-countries) h3 { margin-block: 0; font-size: 0.8rem; font-weight: 400; line-height: 1.6; color: var(--muted); }
+:is(#gaps-dots-panel, #gaps-dots-countries) h3 strong { font-weight: 600; }
+/* A checklist, in alphabetical order down each column. */
+#gaps-dots-countries { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px 16px; }
+#gaps-dots-countries :is(h3, ul) { grid-column: 1 / -1; }
+#gaps-dots-countries ul { columns: 3; column-gap: 8px; margin: 0 -6px; padding: 0; list-style: none; }
+#gaps-dots-countries li { break-inside: avoid; }
+#gaps-dots-countries .note { margin: 0; font-size: 0.75rem; line-height: 1.4; color: var(--muted); }
+.country-name { display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: 100%; height: 28px; padding: 0 6px; font: inherit; font-size: 0.85rem; text-align: left; color: var(--prose);
+                background: none; border: 0; border-radius: 4px; cursor: pointer; touch-action: manipulation; }
+.country-name .label { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Its checkbox, checked in its line's color. */
+.country-name::before { content: ""; flex: none; box-sizing: border-box; width: 14px; height: 14px; border: 1px solid var(--muted); border-radius: 3px; }
+.country-name.colored { color: var(--fg); }
+.country-name.colored::before { content: "✓" / ""; font-size: 11px; font-weight: 700; line-height: 14px; text-align: center; color: var(--bg); background: var(--country-color); border: 0; }
+/* Set by the script, as hovering the country's line does it too. */
+.country-name.hovered { color: var(--fg); background: var(--border); }
+/* Wider than its button, in more columns, so it's shorter and covers less of the chart. */
+@media (min-width: 1010px) {
+  #gaps-dots-countries { right: auto; width: 760px; }
+  #gaps-dots-countries ul { columns: 5; }
+}

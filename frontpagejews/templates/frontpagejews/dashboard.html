@@ -81,8 +81,20 @@
           </p>
         </div>
         <div class="controls">
+          {# The countries in color in the gaps by year: a button showing them, that opens a panel to pick them in. gaps-dots-chart.js fills in both. #}
+          <div class="countries-control">
+            <span class="heading" id="countries-heading">Coverage of</span>
+            <div class="countries-dropdown">
+              <button type="button"
+                      id="countries-toggle"
+                      aria-expanded="false"
+                      aria-controls="gaps-dots-countries"
+                      aria-describedby="countries-heading"></button>
+              <div id="gaps-dots-countries" hidden></div>
+            </div>
+          </div>
           <form method="get" id="outlet-form">
-            <span class="heading" id="outlets-heading">Coverage in</span>
+            <span class="heading" id="outlets-heading">in</span>
             <input type="hidden" name="by" />
             {# A button that opens the checkboxes. It starts with the default, every outlet, so it has its height before the script fills in the outlets chosen. #}
             <div class="outlets-dropdown">
