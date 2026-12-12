@@ -81,42 +81,9 @@
           </p>
         </div>
         <div class="controls">
-          <div>
-            <label class="heading" for="country-search">{{ focus_name }} vs</label>
-            {# The script fills the list with a link per country. #}
-            {# The box, and under it the countries combined, once there's more than one, and a country to combine with, if one's covered together with the comparison enough. #}
-            <div class="comparison">
-              <div class="picker">
-                <input id="country-search"
-                       placeholder="Filter countries"
-                       autocomplete="off"
-                       aria-controls="country-list" />
-                <ul id="country-list" hidden>
-                  <li class="none" hidden>No matches</li>
-                </ul>
-              </div>
-              <div id="combining" hidden></div>
-            </div>
-          </div>
-          <div>
-            <span class="heading" id="benchmark-heading">Coverage vs</span>
-            {# A button that opens a link per benchmark, each with a line on what it is. The script fills both in. #}
-            <div class="benchmark-dropdown">
-              <button type="button"
-                      id="benchmark-toggle"
-                      aria-expanded="false"
-                      aria-controls="benchmark-list"
-                      aria-describedby="benchmark-heading"></button>
-              <ul id="benchmark-list" hidden>
-              </ul>
-            </div>
-          </div>
           <form method="get" id="outlet-form">
-            <span class="heading" id="outlets-heading">News outlets</span>
-            <input type="hidden" name="vs" />
+            <span class="heading" id="outlets-heading">Coverage in</span>
             <input type="hidden" name="by" />
-            <input type="hidden" name="year" />
-            <input type="hidden" name="view" />
             {# A button that opens the checkboxes. It starts with the default, every outlet, so it has its height before the script fills in the outlets chosen. #}
             <div class="outlets-dropdown">
               <button type="button"
@@ -136,30 +103,16 @@
             </div>
           </form>
           <div>
-            <span class="heading" id="period-heading">Period</span>
-            {# A button that opens the last 12 months and the years, between links a year earlier and later. The script fills them in, the button too: it starts empty rather than with the last 12 months, which would show while a picked year loads. #}
-            <div class="period-control">
-              <a class="period-step" id="period-earlier" aria-label="A year earlier">
-                <svg width="6" height="10" viewBox="0 0 6 10" aria-hidden="true">
-                  <path d="M5 1 1 5l4 4" />
-                </svg>
-              </a>
-              <div class="period-dropdown">
-                <button type="button"
-                        id="period-toggle"
-                        aria-expanded="false"
-                        aria-controls="period-panel"
-                        aria-describedby="period-heading"></button>
-                <div class="period-panel" id="period-panel" hidden>
-                  <a id="period-last-months"></a>
-                  <div class="period-years" id="period-years"></div>
-                </div>
-              </div>
-              <a class="period-step" id="period-later" aria-label="A year later">
-                <svg width="6" height="10" viewBox="0 0 6 10" aria-hidden="true">
-                  <path d="m1 1 4 4-4 4" />
-                </svg>
-              </a>
+            <span class="heading" id="benchmark-heading">vs</span>
+            {# A button that opens a link per benchmark, each with a line on what it is. The script fills both in. #}
+            <div class="benchmark-dropdown">
+              <button type="button"
+                      id="benchmark-toggle"
+                      aria-expanded="false"
+                      aria-controls="benchmark-list"
+                      aria-describedby="benchmark-heading"></button>
+              <ul id="benchmark-list" hidden>
+              </ul>
             </div>
           </div>
         </div>
@@ -179,103 +132,31 @@
         </div>
         <div id="summary"></div>
       </div>
-      {# Holds its space while the data first loads, so what's below doesn't jump down when the charts are drawn. #}
+      {# Holds its space while the data first loads, so what's below doesn't jump down when the chart's drawn. #}
       <div id="charts" class="loading">
-        {# The script fills this with a line for each of the two countries. #}
-        <div class="headline" id="headline"></div>
-        {# The title, and beside it on the right the chart's views, which page.js switches between. #}
-        <div class="chart-title-row">
+        {# Each year's gaps, side by side, drawn by gaps-dots-chart.js. The heading is for screen readers. #}
+        <section id="gaps-by-year-section">
           <h2>
-            Coverage vs <span class="benchmark-noun"></span>, <span class="period">last 12 months</span>
+            Gap by year: coverage vs <span class="benchmark-noun"></span>
           </h2>
-          <div class="chart-views">
-            <div class="gap-chart-modes" role="group" aria-label="Gap shown as">
-              <button type="button" id="gap-chart-mode-multiple" aria-pressed="true">Gap by multiple</button>
-              <button type="button" id="gap-chart-mode-points" aria-pressed="false">Gap by % points</button>
-              <button type="button" id="gap-chart-mode-scatter" aria-pressed="false">Scatter plot</button>
-            </div>
-          </div>
-        </div>
-        {# The three views, one shown, the bar views drawn by gap-chart.js and the scatter by scatter.js; a hidden one keeps its size (see dashboard.css). #}
-        <div class="gap-chart-views">
-          <div class="gap-chart-view" id="gap-chart-multiple">
-            {# The grid lines' labels, and over the dashed line its name and its two sides', placed by the script, outside the scrolling box so they stay in view. #}
-            <div class="gap-chart-axis" aria-hidden="true"></div>
-            <div class="gap-chart-scroll">
-              {# Its height is set by the script, a row per country. #}
-              <div class="chart gap-chart-wrap">
-                <canvas class="gap-chart"></canvas>
-              </div>
-            </div>
-            {# Shows every row, or just the top ones again; the script fills it, and hides it when there are no more rows. #}
-            <button type="button" class="show-all" hidden></button>
-            {# The countries the chart leaves out, filled by the script, in the empty corner under the side with fewer rows, or under the chart where there's no such corner. #}
-            <p class="chart-note"></p>
-          </div>
-          <div class="gap-chart-view" id="gap-chart-points" hidden>
-            {# The grid lines' labels, and over the dashed line its name and its two sides', placed by the script, outside the scrolling box so they stay in view. #}
-            <div class="gap-chart-axis" aria-hidden="true"></div>
-            <div class="gap-chart-scroll">
-              {# Its height is set by the script, a row per country. #}
-              <div class="chart gap-chart-wrap">
-                <canvas class="gap-chart"></canvas>
-              </div>
-            </div>
-            {# Shows every row, or just the top ones again; the script fills it, and hides it when there are no more rows. #}
-            <button type="button" class="show-all" hidden></button>
-            {# The countries the chart leaves out, filled by the script, in the empty corner under the side with fewer rows, or under the chart where there's no such corner. #}
-            <p class="chart-note"></p>
-          </div>
-          <div class="gap-chart-view" id="gap-chart-scatter" hidden>
-            {# Badges for the countries scrolled out of view, lined up with the plot's edges. #}
+          {# One card: what one dot says in words, the chart, and under it, that dot up close. #}
+          <div id="gaps-dots-card">
+            <div id="gaps-dots-sentence"></div>
             <div class="scatter-row">
-              <div class="offscreen-spacer" id="scatter-offscreen-spacer"></div>
-              <div class="offscreen-badges" id="scatter-offscreen">
-                <span class="badge" id="scatter-offscreen-left"></span>
-                <span class="badge" id="scatter-offscreen-right"></span>
-              </div>
-            </div>
-            <div class="scatter-row">
-              {# The y-axis, copied here by the script, beside the scrolling plot rather than in it. #}
-              <canvas class="pinned-axis" id="scatter-y-axis" aria-hidden="true"></canvas>
-              <div class="scroll" id="scatter-scroll">
-                <div class="scroll-content">
-                  <div class="chart wide" id="scatter-wrap">
-                    <canvas id="scatter"></canvas>
-                  </div>
-                  {# The x-axis title, filled by the script and kept in view while the chart scrolls. #}
-                  <p class="axis-title" id="scatter-x-title"></p>
+              {# The y-axis, copied here by the script, beside the plot, which scrolls sideways on a phone. #}
+              <canvas class="pinned-axis" id="gaps-dots-y-axis" aria-hidden="true"></canvas>
+              <div class="scroll" id="gaps-dots-scroll">
+                <div class="chart gaps-dots">
+                  <canvas id="gaps-dots-chart"></canvas>
                 </div>
               </div>
             </div>
+            {# Under the chart, its zoom button. #}
+            <div id="gaps-dots-panel">
+              <button type="button" class="step-button" id="gaps-dots-zoom" hidden></button>
+            </div>
           </div>
-        </div>
-        {# The view in the URL, shown here rather than by page.js, which runs only once the page has been drawn, so the first view doesn't flash before it. #}
-        <script>
-          const viewInUrl = new URLSearchParams(location.search).get("view");
-          if (document.getElementById(`gap-chart-${viewInUrl}`)) {
-            for (const button of document.querySelectorAll(".gap-chart-modes button")) {
-              button.setAttribute("aria-pressed", String(button.id === `gap-chart-mode-${viewInUrl}`));
-            }
-            for (const view of document.querySelectorAll(".gap-chart-view")) {
-              view.hidden = view.id !== `gap-chart-${viewInUrl}`;
-            }
-          }
-        </script>
-        <h2>
-          {{ focus_name }} vs <span id="comparison-name"></span>: coverage vs
-          <span class="benchmark-noun"></span>, <span class="period">last 12 months</span>
-        </h2>
-        <p>
-          Solid: each country's <a class="definition" href="#share-of-coverage">share of coverage</a>
-          in the selected outlets for that week.
-          <br />
-          {# The script fills it in, with the benchmark's noun linked to its definition where it has one. #}
-          Dashed: each country's <span class="benchmark-share benchmark-definition"></span>.
-        </p>
-        <div class="chart">
-          <canvas id="line-chart"></canvas>
-        </div>
+        </section>
       </div>
       <div class="load-failed" id="load-failed" role="alert" hidden>
         <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
@@ -332,9 +213,6 @@
         </p>
         <p>
           Data for all other outlets comes from the <a href="https://www.gdeltproject.org/" target="_blank" rel="noopener">GDELT Project</a>. Those outlets were chosen based on how much data GDELT has for them. Its record has a few gaps, most notably a complete outage from June 15 to July 1, 2025.
-        </p>
-        <p>
-          The line chart shows breaks for weeks without data. The other charts use whatever data is available for the period.
         </p>
         <h3>Definitions</h3>
         <dl>

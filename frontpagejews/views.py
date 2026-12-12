@@ -1,14 +1,19 @@
 """The dashboard as Django serves it locally. The live site is the same page
 built to static files by `manage.py build_site`."""
 
+import json
+from functools import cache
+
 from django.conf import settings
-from django.http import JsonResponse
+from django.core.serializers.json import DjangoJSONEncoder
+from django.http import HttpResponse
 from django.templatetags.static import static
 from django.views.generic import TemplateView
 
+from frontpagejews import gdelt
 from frontpagejews.countries import country_name
 from frontpagejews.news_coverage import OUTLETS
-from frontpagejews.site_data import FOCUS, site_data, year_site_data
+from frontpagejews.site_data import FOCUS, periods, site_data
 
 # For visitors to paste into a new Claude chat (see claude.js). It only
 # connects Claude to the data, so the visitor steers the conversation.
@@ -55,8 +60,12 @@ class Dashboard(TemplateView):
 
 
 def data(request):
-    return JsonResponse(site_data())
+    latest_day = max(gdelt.cached_days(), default=None)
+    return HttpResponse(cached_data_json(latest_day), content_type="application/json")
 
 
-def year(request, year):
-    return JsonResponse(year_site_data(year))
+# Kept as JSON, as building it reads every cached day: only built again once a
+# new day's been fetched (`latest_day`, which is only part of the key).
+@cache
+def cached_data_json(latest_day):
+    return json.dumps(site_data(periods()), cls=DjangoJSONEncoder)

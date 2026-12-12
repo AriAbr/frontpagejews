@@ -1,23 +1,23 @@
 // Builds the data.json the tests run against. Not a test file itself.
 
-export // A data.json with the given days of per-outlet mentions per country
-// set, e.g. { "2026-09-22": { bbc: { ISR: 3, "ISR,USA": 1 } } }, and benchmark
-// figures, e.g. { population: { ISR: 10 } }, and the years there's data for,
-// e.g. ["2024"].
-function siteData(countrySetMentionsByDay, benchmarkFigures = {}, years = []) {
+// A data.json with the given periods, each with any of data.json's fields, e.g.
+// { year: "2024", mentions_by_outlet: { bbc: { ISR: 3 } }, benchmark_figures: { population: { ISR: 10 } } }.
+// The rest are filled in: the last 12 months (year null), and no mentions or figures.
+export function siteData(periods = []) {
   return {
     focus: "ISR",
-    default_comparison: "CHN",
-    default_benchmark: "population",
+    default_benchmark: "composite",
     outlets: { nyt: "The New York Times", fox: "Fox News", bbc: "BBC" },
-    outlet_sources: { nyt: "nyt", fox: "gdelt", bbc: "gdelt" },
-    home_countries: ["GBR", "USA"],
-    names: { CHN: "China", ISR: "Israel", USA: "United States", GBR: "United Kingdom" },
-    benchmark_figures: { population: {}, gdp: {}, ...benchmarkFigures },
-    days: Object.entries(countrySetMentionsByDay).map(([date, countrySetMentionsByOutlet]) => ({
-      date,
-      country_set_mentions_by_outlet: countrySetMentionsByOutlet,
+    names: { CHN: "China", ISR: "Israel", RUS: "Russia", UKR: "Ukraine", GBR: "UK" },
+    codes_taking_the: ["GBR"],
+    periods: periods.map(period => ({
+      year: null,
+      first_date: "2025-12-01",
+      last_date: "2026-11-30",
+      mentions_by_outlet: {},
+      ...period,
+      benchmark_figures: { population: {}, gdp: {}, conflict_deaths: {}, ...period.benchmark_figures },
     })),
-    years,
+    last_fetched: null,
   };
 }

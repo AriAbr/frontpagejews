@@ -1,5 +1,6 @@
 import pytest
 
+from frontpagejews import views
 from frontpagejews.gazetteer import Gazetteer
 
 
@@ -13,6 +14,8 @@ def _empty_caches(settings, tmp_path):
     settings.NYT_FULL_SEARCH_DIR = tmp_path / "nyt-full-search"
     settings.GDELT_CACHE_DIR.mkdir()
     settings.BENCHMARK_CACHE_DIR.mkdir()
+    # And the dev server's, which keeps the data it builds in memory.
+    views.cached_data_json.cache_clear()
 
 
 @pytest.fixture(autouse=True)

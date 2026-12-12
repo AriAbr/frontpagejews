@@ -3,9 +3,8 @@
    --focus is Israel's color in the charts, light enough to read as text on
    the background (4.75:1). --warning is amber, for the page's own errors. */
 :root { color-scheme: dark; --bg: #1c1917; --fg: #f5f5f4; --muted: #a8a29e; --prose: #d6d3d1; --border: #44403c; --focus: #3b82f6; --warning: #f59e0b; }
-/* The arrow on each control that opens a list: the country picker, the
-   benchmark, the outlets and the period. A background, since an input can't have an
-   ::after, so its color is --muted written out. */
+/* The arrow on each control that opens a list: the benchmark and the
+   outlets. A background, so its color is --muted written out. */
 :root { --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a8a29e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 /* The header's "How this works" link scrolls down to the About section. */
 html { scroll-behavior: smooth; }
@@ -18,7 +17,7 @@ main { max-width: 1000px; margin: 0 auto; padding: 0 16px 24px; }
 /* The title and the controls. They scroll away, and the summary bar takes
    their place: kept in view, they'd leave too little room for a chart and its
    description on a laptop, and fill a third of a phone's screen. */
-.masthead { padding: 14px 0 10px; border-bottom: 1px solid var(--border); }
+.masthead { padding-top: 14px; }
 .title-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
 h1 { font-size: 1.4rem; margin: 0; }
 /* The favicon before the site's name, in the masthead and the summary bar,
@@ -103,41 +102,15 @@ h1 { font-size: 1.4rem; margin: 0; }
 .epigraph figcaption { color: var(--muted); font-size: 0.85rem; }
 p { color: var(--muted); margin: 0 0 16px; }
 a { color: inherit; }
-/* Links to a term's definition in the methodology: dotted, as defined terms
-   are, and quieter than a link that goes somewhere. */
-a.definition { text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
-a.definition:hover { text-decoration-style: solid; }
-.picker { position: relative; width: 180px; max-width: 100%; margin-bottom: 16px; }
-.picker input { font: inherit; padding: 3px 28px 3px 10px; width: 100%; box-sizing: border-box;
-                background: var(--bg) var(--chevron) no-repeat right 10px center; color: var(--fg); border: 1px solid var(--border); border-radius: 6px; }
-.picker ul { position: absolute; z-index: 10; left: 0; right: 0; margin: 2px 0 0; padding: 4px 0;
-             list-style: none; max-height: 320px; overflow-y: auto; background: var(--bg);
-             border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.15); }
-.picker li a { display: block; padding: 4px 10px; color: inherit; text-decoration: none; }
-.picker li.active a, .picker li a:hover { background: var(--border); }
-.picker li.current a { font-weight: 600; }
-.picker .none { padding: 4px 10px; color: var(--muted); }
-/* The button for combining another country with the comparison: a row like
-   the period list's "Last 12 months" above the years, pinned to the top of the
-   list as it scrolls, so it shows whichever country the list opens on. The
-   list as wide as the button needs, as the benchmark list is, and scrolling
-   a highlighted country into view below it, not under it. */
-.picker ul { min-width: max-content; scroll-padding-top: 40px; }
-.picker li.combine { position: sticky; top: -4px; z-index: 1; margin: -4px 0 4px; background: var(--bg);
-                     border-bottom: 1px solid var(--border); }
-.picker li.combine button { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 10px; font: inherit; text-align: left; color: inherit;
-                            background: none; border: none; cursor: pointer; }
-.picker li.combine.active button, .picker li.combine button:hover { background: var(--border); }
-/* Where they fit, the four controls in one row, each heading small above its
-   box. On a phone, stacked, each heading beside its box rather than above, to
-   keep the masthead short, and every box the same width, so they line up:
-   headings in one column, boxes in the other. */
-.controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-start; margin-top: 10px; }
-.controls > * { display: flex; flex-direction: column; gap: 2px; }
-.controls .heading { font-size: 0.85rem; color: var(--muted); white-space: nowrap; }
-.controls .picker { margin-bottom: 0; }
-/* The benchmark's, the outlets' and the period's buttons, all drawn with the chevron. */
-#benchmark-toggle, #outlets-toggle, #period-toggle { font: inherit; width: 180px; padding: 3px 28px 3px 10px; text-align: left; cursor: pointer;
+/* The controls are the chart's title: "Coverage in [All 7 outlets] vs
+   [Composite score]", in one row where they fit. On a phone, stacked, each
+   heading beside its box, and every box the same width: headings in one
+   column, boxes in the other. */
+.controls { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-top: 24px; }
+.controls > * { display: flex; align-items: center; gap: 10px; }
+.controls .heading { font-size: 1.1rem; font-weight: 600; white-space: nowrap; }
+/* The benchmark's and the outlets' buttons, drawn with the chevron. */
+#benchmark-toggle, #outlets-toggle { font: inherit; width: 180px; padding: 3px 28px 3px 10px; text-align: left; cursor: pointer;
                                     appearance: none; color: var(--fg); border: 1px solid var(--border); border-radius: 6px;
                                     background: var(--bg) var(--chevron) no-repeat right 10px center; }
 /* One line, like the others: what each benchmark is shows in the open list.
@@ -145,64 +118,13 @@ a.definition:hover { text-decoration-style: solid; }
    jump. */
 #benchmark-toggle { min-height: calc(1.5em + 8px); }
 #benchmark-toggle .description { display: none; }
-/* The period's button between arrows a year earlier and later, the button
-   a little narrower than the others, to make room for them. */
-.period-control { display: flex; gap: 4px; }
-/* Holding its height while empty, like the benchmark's. */
-#period-toggle { width: 160px; min-height: calc(1.5em + 8px); white-space: nowrap; }
-.period-step { display: flex; align-items: center; justify-content: center; width: 24px; color: var(--muted); text-decoration: none;
-               border: 1px solid var(--border); border-radius: 6px; }
-.period-step:hover { background: var(--border); }
-/* Under the country picker's box, the countries combined, each with a cross
-   to take it out, and a country to combine with, drawn the same but dashed
-   and muted: one that could be added. The suggestion on one line, running
-   past the box into the empty space under the next control if it must,
-   rather than widening the column and pushing the other controls along. */
-.comparison { display: flex; flex-direction: column; gap: 6px; width: 180px; }
-#combining { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-#combining[hidden] { display: none; }
-.comparison-member, .combining-suggestion { display: flex; gap: 4px; padding: 0 8px; font-size: 0.85rem; color: var(--fg); text-decoration: none;
-                                            border: 1px solid var(--border); border-radius: 999px; }
-/* A member's cross, the chip's only link: a circle at the chip's right end,
-   from just after the name to its border, so there's room to tap it, the
-   margin taking back the height it adds. Each name on one line, running past
-   the box like the suggestion if it's long, "Democratic Republic of the
-   Congo". The cross never shrinks, so a wrapping name can't squeeze its
-   circle. */
-.comparison-member { align-items: center; gap: 0; padding: 1px 8px; white-space: nowrap; border-radius: 12px; }
-.comparison-member .remove { display: flex; flex: none; align-items: center; justify-content: center; width: 22px; height: 22px; margin: -2px -8px -2px 4px;
-                             color: var(--muted); text-decoration: none; border-radius: 999px; }
-.comparison-member .remove:hover { background: var(--border); color: var(--fg); }
-.combining-suggestion:hover { background: var(--border); }
-.combining-suggestion { display: block; padding: 1px 10px; color: var(--muted); white-space: nowrap; border-style: dashed; border-radius: 12px; }
-.combining-suggestion span { white-space: nowrap; }
-.combining-suggestion:hover { color: var(--fg); }
-.period-step[aria-disabled] { color: var(--border); pointer-events: none; }
-/* The arrows: chevrons drawn like the buttons' own,
-   in their color, set as the text's so a disabled arrow grays out with it. */
-.period-control svg path { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-/* In one row, about 810px in Noto Sans, plus the page's padding and room to
-   spare. Stacked, the boxes fill the column on a phone, up to a width that
-   still reads as a box on a tablet. */
+/* Stacked, the boxes fill the column on a phone, up to a width that still
+   reads as a box on a tablet. */
 @media (max-width: 1009px) {
   .controls { display: grid; grid-template-columns: max-content minmax(0, 320px); gap: 8px 12px; }
+  .controls .heading { text-align: right; }
   .controls > * { display: contents; }
-  /* Each heading level with the first line of its box: 5.5px down, measured
-     in Chrome on Linux, for the box's border and padding. */
-  .controls .heading { padding-top: 5.5px; }
-  .controls .picker, #benchmark-toggle, #outlets-toggle { width: 100%; }
-  .comparison { width: auto; }
-  /* The country list as wide as its box, which fills the column, rather than
-     as wide as its button, off the screen. */
-  .picker ul { min-width: 0; }
-  /* Wrapping on a phone, between the action and the overlap, rather than
-     running off the screen. */
-  .combining-suggestion { white-space: normal; }
-  /* A long name wraps too. The chip's corners, rounded only as far as one
-     line's height, leave its two lines room; one line is still a pill. */
-  .comparison-member { white-space: normal; }
-  .period-dropdown { flex: 1; }
-  #period-toggle { width: 100%; }
+  #benchmark-toggle, #outlets-toggle { width: 100%; }
 }
 /* The benchmark's list: each benchmark's label, and under it in
    small type what it is. */
@@ -215,7 +137,7 @@ a.definition:hover { text-decoration-style: solid; }
 #benchmark-list a { display: block; padding: 5px 10px; color: inherit; text-decoration: none; white-space: nowrap; }
 #benchmark-list a:hover, #benchmark-list a:focus { background: var(--border); outline: none; }
 #benchmark-list .current .label { font-weight: 600; }
-/* The outlets' checkboxes, under their button, like the country list. */
+/* The outlets' checkboxes, under their button. */
 .outlets-dropdown { position: relative; }
 .outlets { position: absolute; z-index: 10; left: 0; min-width: 100%; box-sizing: border-box; margin-top: 2px; padding: 6px 12px;
            display: flex; flex-direction: column; gap: 4px; background: var(--bg);
@@ -224,69 +146,11 @@ a.definition:hover { text-decoration-style: solid; }
 .outlets label { white-space: nowrap; }
 .outlets .done { align-self: flex-end; margin-top: 4px; font: inherit; font-size: 0.85rem; padding: 2px 12px; cursor: pointer;
                  background: var(--border); color: var(--fg); border: 0; border-radius: 6px; }
-/* The last 12 months, then the years, newest first, four to a row. */
-.period-dropdown { position: relative; }
-.period-panel { position: absolute; z-index: 10; left: 0; width: 220px; margin-top: 2px; padding: 4px 0 8px;
-                background: var(--bg); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.15); }
-.period-panel[hidden] { display: none; }
-.period-panel a { color: inherit; text-decoration: none; }
-.period-panel a:hover, .period-panel a:focus { background: var(--border); outline: none; }
-.period-panel .current { font-weight: 600; }
-#period-last-months { display: block; padding: 5px 10px; }
-.period-years { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; margin-top: 4px; padding: 6px 6px 0;
-                border-top: 1px solid var(--border); }
-.period-years:empty { display: none; }
-.period-years > * { padding: 4px 0; text-align: center; border-radius: 6px; }
-.period-years .current { background: var(--border); }
-/* The two countries one above the other, so their multiples line up, each
-   with the shares it comes from under it. Where there's room (the same width
-   as the controls' one row, so the masthead and the headline change at once),
-   the shares move up beside it instead, in a column of their own, so the
-   headline stays two lines: a table, its rows the countries. The shares'
-   column is against the right edge, as wide as they are, so it starts in the
-   same place whichever countries are chosen. */
-.headline { display: grid; gap: 12px 24px; align-items: start; margin: 24px 0 16px; }
-.headline p { color: var(--fg); font-size: 1.35rem; line-height: 1.3; margin: 0; }
-/* A dot between the two shares, dropped where they break onto two lines:
-   the same as #summary's parts. */
-.headline .detail { overflow: hidden; color: var(--muted); font-size: 0.9rem; }
-.headline .detail > div { display: flex; flex-wrap: wrap; margin-left: -1em; }
-.headline .detail span { margin-left: 1em; white-space: nowrap; }
-.headline .detail span + span::before { content: "·"; display: inline-block; width: 1em; margin-left: -1em; text-align: center; }
-@media (min-width: 1010px) {
-  .headline { grid-template-columns: 1fr auto; gap: 8px 24px; align-items: baseline; }
-  .headline > div { display: contents; }
-  .headline p { grid-column: 1; }
-  .headline .detail { grid-column: 2; }
-  /* Flush with the right edge, so the dot trick above is mirrored: the dot
-     hangs off the first share's right, and goes past the right edge where
-     the two break onto two lines. */
-  .headline .detail > div { justify-content: flex-end; margin: 0 -1em 0 0; }
-  .headline .detail span { margin: 0 1em 0 0; }
-  .headline .detail span + span::before { content: none; }
-  .headline .detail span:not(:last-child)::after { content: "·"; display: inline-block; width: 1em; margin-right: -1em; text-align: center; }
-}
-.chart { position: relative; height: 420px; }
-/* Until the data first loads, the space is held for everything the script
-   fills in, so nothing jumps when the charts are drawn: the headline (two lines on a laptop, four
-   narrower, where the shares go under each country, and more where those
-   wrap on a phone), the charts, the scatter's axis
-   title, and on a phone, where the scatter is wider than the screen, its
-   offscreen badges. */
-#charts.loading .headline { position: relative; min-height: 64px; }
-@media (max-width: 1009px) { #charts.loading .headline { min-height: 111px; } }
-/* Their headings and descriptions too, but hidden: half filled in, they read
-   "Israel vs : coverage vs , last 12 months". */
-#charts.loading > h2, #charts.loading > p, #charts.loading .chart-title-row h2, #charts.loading .chart-note { visibility: hidden; }
-#charts.loading .axis-title { min-height: 1lh; }
-@media (max-width: 699px) {
-  #charts.loading .headline { min-height: 176px; }
-  #charts.loading .offscreen-badges { min-height: 22px; }
-}
+.chart { position: relative; }
 /* While the data loads, a bar slides along the top of the window, over the
    summary bar: the page's one sign of loading, on its first load and when a
    choice changes. Only for a slow load, so a quick change doesn't flicker.
-   When a choice changes, the page as it was stays up meanwhile, its charts
+   When a choice changes, the page as it was stays up meanwhile, its chart
    faded back, as they're about to change, and the cursor says so too. */
 html.drawing, html.drawing * { cursor: progress; }
 #charts { transition: opacity 0.2s; }
@@ -302,32 +166,16 @@ html.drawing body::before, html:has(#charts.loading:not([hidden])) body::before 
 @media (prefers-reduced-motion: reduce) {
   html.drawing body::before, html:has(#charts.loading:not([hidden])) body::before { animation: none; opacity: 0.6; background: var(--focus); }
 }
-/* The scatter gets its width from the script, so until then it fills the column. */
-#charts.loading .scroll, #charts.loading .scroll-content, #charts.loading .chart.wide { width: 100%; }
 h2 { font-size: 1.1rem; margin: 40px 0 4px; }
-/* A chart's title with its views beside it, on the right, or under it where
-   they don't fit. */
-.chart-title-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; margin: 40px 0 4px; }
-.chart-title-row h2 { margin: 0; }
-.chart-views { margin-left: auto; }
-@media (max-width: 699px) { .chart-views { margin-left: 0; } }
-/* What the gap chart leaves out: in the empty corner under the side with
-   fewer rows (data-corner, set by gap-chart.js), level with the chart's last row,
-   or else under the chart. */
-.chart-note { margin: 6px 0 0; font-size: 0.8rem; color: var(--muted); }
-.chart-note[data-corner] { position: absolute; bottom: 0; margin: 0; }
-.chart-note[data-corner="left"] { left: 16px; }
-.chart-note[data-corner="right"] { right: 16px; text-align: right; }
-/* On a phone, half the chart is too narrow for it: under the chart. */
-@media (max-width: 699px) { .chart-note[data-corner] { position: static; margin: 6px 0 0; text-align: left; } }
-/* The scatter's y-axis beside its scrolling plot, so the scrollbar runs only
-   under the plot. The drawn-to-scale scatter scrolls when it's wider than the
-   column, and is centered when it isn't. */
+/* The controls are the chart's title, so its heading is only for screen readers. */
+#gaps-by-year-section h2 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Holding its room while the data loads. */
+#charts.loading #gaps-by-year-section { visibility: hidden; }
+/* The chart's y-axis beside its scrolling plot, so the scrollbar runs only
+   under the plot. */
 .scatter-row { display: flex; justify-content: center; }
-/* The badges' spacer is as wide as the axis, so the badges start where the plot does. */
-.pinned-axis, .offscreen-spacer { flex: none; }
-/* Its width is set by the script, to the plot's; it shrinks to the window. A
-   size container, so the axis title can be as wide as what's in view (cqw). */
+.pinned-axis { flex: none; }
+/* A size container, so the chart can be as wide as what's in view (cqw). */
 .scroll { overflow-x: auto; min-width: 0; scrollbar-width: thin; container-type: inline-size; }
 /* The fade the script turns on at an edge with more chart beyond it. */
 .scroll {
@@ -339,174 +187,25 @@ h2 { font-size: 1.1rem; margin: 40px 0 4px; }
 }
 .scroll.fade-left { --fade-left: 16px; }
 .scroll.fade-right { --fade-right: 16px; }
-.scroll-content { width: max-content; }
-.chart.wide { height: 460px; }
-/* A country's color, in the scatter's badges. */
-.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
-/* As wide as what's in view, and stuck there: it stays centered under the
-   visible part of the plot. */
-.axis-title { position: sticky; left: 0; width: 100cqw; text-align: center; margin: 2px 0 8px; font-size: 0.8rem; color: var(--muted); }
-/* The badges' row is sized like the scrolling plot below it (by the script), so
-   each badge sits over one edge of what's in view. */
-/* Side by side always: where both don't fit on one line, their text wraps
-   inside them instead. A smaller radius than a pill, which looks odd at two
-   lines tall. */
-.offscreen-badges { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; min-width: 0; margin-bottom: 4px; }
-.badge { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 2px 10px; border-radius: 10px; background: var(--border); color: var(--fg); font-size: 0.75rem; font-weight: 600; }
-.arrow { flex: none; width: 11px; height: 9px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.badge .kept-together { white-space: nowrap; }
-/* The gap chart's list of countries scrolls inside a box of its own, once
-   every row shows, at the height of the top rows, which the script sets. Its
-   scrollbar's room is kept on both sides, so the benchmark's line stays in the
-   middle, under the gap between the two sides' labels above it, and a
-   little room inside them, so the text at the edges keeps off the scrollbar. */
-.gap-chart-scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-gutter: stable both-edges; padding: 0 6px; }
-/* The fade the script turns on at an edge with more rows beyond it. */
-.gap-chart-scroll {
-  --fade-top: 0px;
-  --fade-bottom: 0px;
-  --fade: linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
-  -webkit-mask-image: var(--fade);
-  mask-image: var(--fade);
-}
-.gap-chart-scroll.fade-top { --fade-top: 24px; }
-.gap-chart-scroll.fade-bottom { --fade-bottom: 24px; }
-.gap-chart-axis { position: relative; height: 1lh; margin-bottom: 2px; font-size: 0.75rem; color: var(--muted); }
-.gap-chart-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
-/* "← Under  Expected coverage  Over →" over the middle: in the country names'
-   color, so the three read as the chart's key rather than as more of the
-   scale. The sides' words reach out from the middle's, each with its arrow on
-   its outer end. */
-.gap-chart-axis .middle, .gap-chart-axis .side { color: var(--fg); }
-.gap-chart-axis .side { display: inline-flex; align-items: center; gap: 4px; }
-.gap-chart-axis .side.under { transform: translateX(-100%); }
-.gap-chart-axis .side.over { transform: none; }
-/* The gap chart's views. A hidden one stays laid out at full width, unseen
-   and out of the way, rather than shrinking to nothing: a chart resized to
-   nothing lays itself out again, and animates back out when it's shown. */
-.gap-chart-views { position: relative; margin-top: 12px; }
-.gap-chart-view { position: relative; }
-.gap-chart-view[hidden] { display: block; visibility: hidden; position: absolute; top: 0; left: 0; right: 0; pointer-events: none; }
-/* The gap chart's switch between its views: plain text, the view shown
-   underlined and in the text color, so it reads as a choice without boxing
-   off part of the title row. */
-.gap-chart-modes { display: flex; gap: 14px; }
-.gap-chart-modes button { padding: 2px 0; border: none; border-bottom: 2px solid transparent; background: none; color: var(--muted);
-                          font: inherit; font-size: 0.85rem; cursor: pointer; }
-.gap-chart-modes button:hover { color: var(--fg); }
-.gap-chart-modes button[aria-pressed="true"] { color: var(--fg); border-bottom-color: var(--fg); }
-/* Under the gap chart's rows, centered: outlined, so it reads as a button
-   rather than a caption. */
-.show-all { display: block; margin: 10px auto 0; padding: 4px 12px; border: 1px solid var(--border); border-radius: 6px; background: none;
-            font: inherit; font-size: 0.8rem; color: var(--muted); cursor: pointer; }
-.show-all:hover { background: var(--border); color: var(--fg); }
-.show-all[hidden] { display: none; }
-/* Between two countries' names, so the second dot sits a little further off. */
-.badge .wide-space { word-spacing: 4px; }
-/* See narrowIfWrapped in scatter.js. */
-.badge.narrowed { width: min-content; }
-/* Each badge's text sits against its arrow, so spare room is between them. */
-#scatter-offscreen-right .text { text-align: right; }
-.badge:empty { visibility: hidden; }
-/* The charts' tooltip (see chart-common.js): a card like the page's lists,
-   under the summary bar as the charts are. Its width is its content's, not
-   the room left where it last was, so the script can measure it before
-   moving it. */
-.chart-tooltip { position: absolute; z-index: 15; top: 0; left: 0; pointer-events: none; padding: 7px 10px;
-                 width: max-content; max-width: min(280px, calc(100vw - 24px)); box-sizing: border-box;
-                 background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
-                 box-shadow: 0 4px 12px rgb(0 0 0 / 0.4); font-size: 0.8rem; line-height: 1.45; }
-/* Moved by its transform, set by the script: it fades in and out, and glides
-   from one point to the next. */
-.chart-tooltip { opacity: 0; transition: opacity 0.15s; }
-.chart-tooltip.shown { opacity: 1; }
-.chart-tooltip.gliding { transition: opacity 0.15s, transform 0.15s ease-out; }
-/* The gap chart's: with its line, which is drawn at once. */
-.chart-tooltip.without-animation { transition: none; }
-@media (prefers-reduced-motion: reduce) { .chart-tooltip, .chart-tooltip.gliding { transition: none; } }
-.chart-tooltip .title { font-weight: 600; margin-bottom: 2px; }
-/* The gap chart's sum, worked down the page: a number, its "%" (none for the
-   result) and what it is on each row, the numbers right-aligned so their
-   decimal points line up, the minus to their left between the two shares,
-   the result's own sign under it, and a rule over the result. */
-.chart-tooltip .gap-equation { display: grid; grid-template-columns: repeat(4, auto); justify-content: start; align-items: baseline;
-                               margin: 4px 0 6px; }
-.chart-tooltip .gap-equation .operator, .chart-tooltip .gap-equation .sign, .chart-tooltip .gap-equation .number, .chart-tooltip .gap-equation .unit { font-size: 1.2rem; line-height: 1.3; }
-.chart-tooltip .gap-equation .operator, .chart-tooltip .gap-equation .sign { grid-column: 1; margin-right: 6px; }
-.chart-tooltip .gap-equation .operator { grid-row: 1 / 3; align-self: center; color: var(--muted); }
-.chart-tooltip .gap-equation .sign { font-weight: 600; }
-.chart-tooltip .gap-equation .number { grid-column: 2; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
-.chart-tooltip .gap-equation .unit { grid-column: 3; font-weight: 600; }
-.chart-tooltip .gap-equation .number.spans-unit { grid-column: 2 / 4; }
-/* The two shares in the page's muted text color, so only the result, the
-   gap, stands out in the full one. */
-.chart-tooltip .gap-equation .number:not(.result), .chart-tooltip .gap-equation .unit:not(.result) { color: var(--muted); }
-.chart-tooltip .gap-equation .label { grid-column: 4; margin-left: 8px; white-space: nowrap; font-size: 0.75rem; color: var(--muted); }
-.chart-tooltip .gap-equation .rule { grid-column: 1 / 4; height: 1px; margin: 2px 0; background: var(--muted); }
-/* As wide as the rest, wrapping, but widening a narrow tooltip enough to
-   keep it to two lines. Its text doesn't count toward the tooltip's width
-   (contain), only its min-width does: a percentage there, to fill the
-   tooltip, isn't counted by every browser, and a phone's let it overflow. */
-.chart-tooltip .rounding-note { contain: inline-size; min-width: 17em; font-size: 0.7rem; color: var(--muted); }
-/* A heading over the lines that belong together, a country's in the line
-   chart, in its color. */
-.chart-tooltip .group { font-weight: 600; }
-.chart-tooltip .group ~ .group { margin-top: 4px; }
-/* What sums up the group, under its last line: lined up with the lines' text,
-   past their swatches. */
-.chart-tooltip .group-footer { padding-left: 22px; }
-/* A label with an ⓘ, its explanation showing while it's hovered or focused:
-   the line chart's "No data" notes and the headline's "before combining". */
-.explained-note button { display: flex; align-items: center; gap: 5px; padding: 2px 10px; border: 0; border-radius: 10px;
-                         background: none; color: var(--muted); font: inherit; font-size: 0.8rem; white-space: nowrap; cursor: default; }
-.explained-note .info { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
-.explained-note .explanation { display: none; position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%);
-                               width: max-content; max-width: min(240px, calc(100vw - 24px)); box-sizing: border-box; padding: 7px 10px; background: var(--bg);
-                               border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 12px rgb(0 0 0 / 0.4);
-                               color: var(--fg); font-size: 0.8rem; line-height: 1.45; }
-.explained-note:hover .explanation, .explained-note:focus-within .explanation { display: block; }
-/* The line chart's "No data ⓘ" note over a band of days without data,
-   placed by the script: centered on the band, or beside it (data-side) as a
-   half see-through badge. */
-.no-data-note { position: absolute; z-index: 2; transform: translate(-50%, -50%); }
-.no-data-note[data-side="right"] { transform: translate(0, -50%); }
-.no-data-note[data-side="left"] { transform: translate(-100%, -50%); }
-.no-data-note.beside button { background: color-mix(in srgb, var(--border) 50%, transparent); color: var(--fg); font-weight: 600; font-size: 0.75rem; }
-.no-data-note[data-side="right"] .explanation { left: 0; transform: none; }
-.no-data-note[data-side="left"] .explanation { left: auto; right: 0; transform: none; }
-/* The headline's "9.5× before combining ⓘ", after Israel's multiple, in the
-   line's flow, its explanation opening under it. */
-.before-combining { display: inline-block; position: relative; vertical-align: middle; }
-.before-combining button { padding: 0; font-size: 0.9rem; }
-/* The scatter's plot, for a period without data: shaded as the line chart
-   shades its days without data, placed by the script, with the note on it. */
-.scatter-without-data, .gap-chart-without-data { position: absolute; background: color-mix(in srgb, var(--border) 25%, transparent); }
-/* A note under the whole tooltip, set apart from the lines above it. */
-.chart-tooltip .footer { margin-top: 4px; color: var(--muted); }
-/* The caret pointing at the point: a square with two of its borders, turned
-   so their corner sticks out of the tooltip's left edge, or its right where
-   the tooltip is to the point's left, or its bottom or top where the tooltip
-   is above or below it. --caret-y and --caret-x are set by the script, from
-   the tooltip's outer edge: the square is 10px across with its borders, and
-   placed from inside the tooltip's 1px border, so 6px back centers it. */
-.chart-tooltip::before { content: ""; position: absolute; top: calc(var(--caret-y, 50%) - 6px); left: -5.5px;
-                         width: 8px; height: 8px; background: var(--bg); border: 1px solid var(--border);
-                         border-width: 0 0 1px 1px; transform: rotate(45deg); }
-.chart-tooltip.caret-right::before { left: auto; right: -5.5px; border-width: 1px 1px 0 0; }
-.chart-tooltip.caret-below::before { top: auto; bottom: -5.5px; left: calc(var(--caret-x, 50%) - 6px); border-width: 0 1px 1px 0; }
-.chart-tooltip.caret-above::before { top: -5.5px; left: calc(var(--caret-x, 50%) - 6px); border-width: 1px 0 0 1px; }
-/* The line down the line chart's hovered day, behind its canvas: the muted
-   text color, faded, so it stands out from the grid lines without competing
-   with the chart's own lines. It fades and glides like the tooltip. */
-.day-line { position: absolute; left: 0; width: 1px; background: var(--muted); pointer-events: none;
-            opacity: 0; transition: opacity 0.15s; }
-.day-line.shown { opacity: 0.4; }
-.day-line.gliding { transition: opacity 0.15s, transform 0.15s ease-out; }
-@media (prefers-reduced-motion: reduce) { .day-line, .day-line.gliding { transition: none; } }
-#line-chart { position: relative; }
-/* None for a day's tooltip, which the line down the day ties to its place. */
-.chart-tooltip.no-caret::before { display: none; }
-.chart-tooltip .swatch { display: inline-block; width: 16px; border-top: 2px solid; margin-right: 6px; vertical-align: 0.3em; }
+/* Shorter in a short window, so what's under it is in view too. */
+.chart.gaps-dots { height: clamp(300px, 100vh - 320px, 380px); }
+/* As wide as the column, or as the script says its years need, scrolling sideways.
+   Its y-axis is beside the box, and its own copy is cut off. */
+/* The scroll bar, where there is one, is a little under the years. */
+#gaps-dots-scroll { flex: 1; padding-bottom: 8px; }
+/* While the window's narrowed, the canvas is a moment behind its box. Cut off, it doesn't
+   make the box scroll. */
+#gaps-dots-scroll .chart.gaps-dots { width: max(100cqw + var(--axis-width), var(--min-width)); overflow: hidden; }
+#gaps-dots-zoom[hidden] { display: none; }
+/* Under the gaps by year: the button to zoom, on the right. */
+#gaps-dots-panel { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; align-content: start; box-sizing: border-box;
+                   font-size: 0.8rem; line-height: 1.6; color: var(--muted); }
+#gaps-dots-panel:empty { display: none; }
+#gaps-dots-panel #gaps-dots-zoom { grid-column: 2; }
+#gaps-dots-zoom svg { display: block; position: relative; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+#gaps-dots-panel .step-button { width: 32px; height: 28px; margin-left: 4px; padding: 0; font: inherit; color: var(--fg);
+                                background: none; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; touch-action: manipulation; }
+#gaps-dots-panel .step-button:hover:enabled { background: var(--border); }
 /* In the charts' place when the data won't load: a warning, in amber, with
    rounded corners like the controls above it. */
 .load-failed { display: flex; gap: 10px; align-items: flex-start; margin: 24px 0; padding: 12px 14px;
@@ -533,7 +232,7 @@ code { font-size: 0.9em; }
 .signup-status:empty { display: none; }
 .signup .signup-status { color: var(--fg); margin: 0; }
 /* The cards that float over the page: the signup, and the note that someone's
-   on the list. Above the summary bar and the charts' tooltips, and on a phone
+   on the list. Above the summary bar, and on a phone
    across the screen. This is their look; each sets where it sits below. */
 .floating-card { position: fixed; z-index: 30; right: 16px; width: 340px; max-width: calc(100% - 32px);
                  box-sizing: border-box; padding: 14px 16px; background: var(--bg);
@@ -593,3 +292,14 @@ code { font-size: 0.9em; }
 .claude-logo { width: calc(1.05em * 690 / 148); height: 1.05em; }
 .claude-actions .claude-logo .spark { fill: currentColor; }
 footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.9rem; }
+/* The gaps by year's card: what one dot says, in words, then the chart, and under it the
+   panel. */
+#gaps-dots-card { position: relative; margin: 12px 0 24px; border: 1px solid var(--border); border-radius: 8px; }
+/* Over an unseen copy of the longest sentence, which keeps its room. */
+#gaps-dots-sentence { display: grid; padding: 20px 24px 0; font-size: 1.1rem; line-height: 1.4; color: var(--prose); }
+#gaps-dots-sentence p { grid-area: 1 / 1; margin: 0; text-wrap: pretty; }
+#gaps-dots-sentence .room { visibility: hidden; }
+#gaps-dots-sentence strong { font-weight: 600; color: var(--fg); }
+#gaps-dots-sentence .name { color: color-mix(in srgb, var(--country-color) 75%, var(--fg)); }
+#gaps-dots-card > .scatter-row { padding: 12px 12px 0; }
+#gaps-dots-panel { padding: 4px 24px 16px; }

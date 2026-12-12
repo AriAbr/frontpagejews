@@ -5,7 +5,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from frontpagejews import nyt
-from frontpagejews.news_coverage import DAYS_SHOWN
+from frontpagejews.news_coverage import LAST_12_MOS_DAYS
 from frontpagejews.nyt_full_search import FullSearchError, full_search_day
 
 
@@ -16,7 +16,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--days",
             type=int,
-            default=DAYS_SHOWN,
+            default=LAST_12_MOS_DAYS,
             help="How many days back from --end to fetch (default: as many as the site shows)",
         )
         parser.add_argument(

@@ -40,11 +40,11 @@ OUTLETS = {
     "npr": Outlet("NPR", ["npr.org"]),
 }
 
-# How many of the most recent cached days the site shows, the last 12 months,
-# and so how far back `fetch_gdelt` fills in by default. Counted in cached days,
-# not calendar days: a gap in the cache reaches further back rather than
-# shrinking the window.
-DAYS_SHOWN = 365
+# How many days, up to the latest cached one, make up the site's last 12
+# months, and so how far back `fetch_gdelt` fills in by default. Counted in
+# calendar days: a gap in the cache leaves the window with fewer days of data
+# rather than reaching further back.
+LAST_12_MOS_DAYS = 365
 
 # Every domain the GDELT outlets publish under. The GDELT cache keeps only these.
 GDELT_OUTLET_DOMAINS = {

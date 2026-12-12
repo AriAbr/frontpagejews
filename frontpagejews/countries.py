@@ -783,6 +783,36 @@ ISO2_TO_ISO3 = {
 }
 
 
+# The countries whose names take "the" in a sentence: "the UK", "the Philippines".
+CODES_TAKING_THE = {
+    "ALA",
+    "ANT",
+    "ARE",
+    "BHS",
+    "CAF",
+    "CCK",
+    "COG",
+    "COK",
+    "CYM",
+    "DOM",
+    "FLK",
+    "FRO",
+    "GBR",
+    "GMB",
+    "MDV",
+    "MHL",
+    "MNP",
+    "NLD",
+    "PHL",
+    "SLB",
+    "TCA",
+    "UMI",
+    "USA",
+    "VGB",
+    "VIR",
+}
+
+
 def country_name(code):
     """The display name for an ISO3 code, or the code itself if it has none."""
     return ISO3_TO_COUNTRY_NAME.get(code, code)
