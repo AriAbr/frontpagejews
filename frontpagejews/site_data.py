@@ -24,12 +24,12 @@ FOCUS = "ISR"
 # Israel, Gaza and the West Bank are shown as one, "Israel". GDELT files much of
 # the coverage of Gaza and the West Bank under Israel (the words "Palestinian"
 # and "Palestine", "Gaza, Israel", Hebron), so the line between them can't be
-# drawn from its tags; counted as one unit, the misfilings cancel. The World Bank
-# has one figure for the two, Palestine's, whose borders needn't match GDELT's.
+# drawn from its tags; counted as one unit, the misfilings cancel. The NYT and
+# the World Bank have only Palestine, for the two, whose borders needn't match
+# GDELT's.
 # The sources' data keeps them apart; they're merged here.
 # UCDP files deaths in all three under Israel already.
-MERGED_INTO_FOCUS_MENTIONS = {"XGZ", "XWB"}
-MERGED_INTO_FOCUS_FIGURES = {"PSE"}
+COUNTED_AS_ISRAEL = {"XGZ", "XWB", "PSE"}
 # Worked out in the browser from the other benchmarks (withComposite in
 # chart-data.js), so it has no figures here.
 DEFAULT_BENCHMARK = "composite"
@@ -38,26 +38,27 @@ DEFAULT_BENCHMARK = "composite"
 MIN_MENTIONS_PER_DAY = 10
 
 
-def with_mentions_merged_into_focus(country_set_mentions):
-    """Mentions per country set, with Gaza and the West Bank counted as the
-    focus, Israel: {"ISR,XGZ": 2, "XGZ": 1} -> {"ISR": 3}."""
+def with_merged_israel_mentions(country_set_mentions):
+    """Mentions per country set, with those of COUNTED_AS_ISRAEL counted as
+    Israel: {"ISR,XGZ": 2, "PSE": 1} -> {"ISR": 3}."""
     merged = {}
     for country_set_key, mention_count in country_set_mentions.items():
         countries = set(country_set_key.split(","))
-        if countries & MERGED_INTO_FOCUS_MENTIONS:
-            countries = (countries - MERGED_INTO_FOCUS_MENTIONS) | {FOCUS}
+        if countries & COUNTED_AS_ISRAEL:
+            countries = (countries - COUNTED_AS_ISRAEL) | {"ISR"}
         merged_key = gdelt.country_set_key(countries)
         merged[merged_key] = merged.get(merged_key, 0) + mention_count
     return merged
 
 
-def with_figures_merged_into_focus(figures):
-    """A benchmark's figures by ISO3, with Palestine's added to Israel's."""
+def with_merged_israel_figures(figures):
+    """A benchmark's figures by ISO3, with those of COUNTED_AS_ISRAEL added
+    to Israel's."""
     merged = dict(figures)
-    for code in MERGED_INTO_FOCUS_FIGURES:
+    for code in COUNTED_AS_ISRAEL:
         figure = merged.pop(code, None)
-        if figure is not None and FOCUS in merged:
-            merged[FOCUS] += figure
+        if figure is not None and "ISR" in merged:
+            merged["ISR"] += figure
     return merged
 
 
@@ -76,7 +77,7 @@ def load_country_set_mentions_by_outlet(days):
             day_summary = day_summaries_by_source[outlet.source]
             if day_summary is None:
                 continue
-            country_set_mentions_by_outlet[slug] = with_mentions_merged_into_focus(
+            country_set_mentions_by_outlet[slug] = with_merged_israel_mentions(
                 outlet_country_set_mentions(day_summary, slug)
             )
         loaded_days.append(
@@ -116,7 +117,7 @@ def periods():
         year_days = [day for day in cached_days if f"{day:%Y}" == year]
         shown_periods.append(period(year, year_days, year_benchmark_figures(year)))
     latest_figures = {
-        benchmark: with_figures_merged_into_focus(benchmarks.load_figures(benchmark))
+        benchmark: with_merged_israel_figures(benchmarks.load_figures(benchmark))
         for benchmark in benchmarks.BENCHMARKS
     }
     shown_periods.append(period(None, last_12_months_days(cached_days), latest_figures))
@@ -158,9 +159,9 @@ def year_benchmark_figures(year):
     deaths_history = benchmarks.load_history("conflict_deaths")
     deaths_months = benchmarks.conflict_deaths_months_for(deaths_history, f"{year}-12")
     return {
-        "population": with_figures_merged_into_focus(population_history[population_year]),
-        "gdp": with_figures_merged_into_focus(gdp_history[gdp_year]),
-        "conflict_deaths": with_figures_merged_into_focus(
+        "population": with_merged_israel_figures(population_history[population_year]),
+        "gdp": with_merged_israel_figures(gdp_history[gdp_year]),
+        "conflict_deaths": with_merged_israel_figures(
             benchmarks.conflict_deaths_over(deaths_history, deaths_months)
         ),
     }
