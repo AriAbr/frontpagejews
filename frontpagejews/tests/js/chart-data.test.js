@@ -61,14 +61,20 @@ describe("measuresByYear", () => {
     assert.deepEqual(year.measures.map(country => country.code), ["ISR"]);
   });
 
-  test("measures by the composite score, the average of the benchmarks' shares", () => {
+  test("gives what the composite averages, only for the composite", () => {
     const figures = { population: { ISR: 10, CHN: 90 }, gdp: { ISR: 5, CHN: 5 }, conflict_deaths: { ISR: 3, CHN: 7 } };
     const withFigures = siteData([{ mentions_by_outlet: { bbc: { ISR: 1 } }, benchmark_figures: figures }]);
 
     const [year] = measuresByYear(withFigures, ["bbc"], "composite", LAST_MONTHS);
 
+    assert.deepEqual(year.compositeParts, {
+      population: { figures: figures.population, percentages: { ISR: 0.1, CHN: 0.9 } },
+      gdp: { figures: figures.gdp, percentages: { ISR: 0.5, CHN: 0.5 } },
+      conflict_deaths: { figures: figures.conflict_deaths, percentages: { ISR: 0.3, CHN: 0.7 } },
+    });
     // Israel's composite score: the average of 10%, 50% and 30%.
     assert.equal(year.measures[0].benchmarkPercentage, 0.3);
+    assert.equal(measuresByYear(withFigures, ["bbc"], "population", LAST_MONTHS)[0].compositeParts, null);
   });
 
   test("keeps every country, however small its share, for the gaps chart to pick from", () => {

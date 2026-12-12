@@ -15,7 +15,9 @@
 // picked out on the axis.
 //
 // Under the chart, in the same card, are buttons to zoom and to go to the dots beside this
-// one.
+// one, and one that unfolds how its gap is calculated: a small graph of the country's
+// coverage and benchmark over the years, in percentages, with the dot's year marked,
+// the division the gap comes from, and what the composite score averages.
 //
 // The countries with a color are picked over the card, beside the page's other choices:
 // a button shows them, and opens a panel with every country's name (see
@@ -43,9 +45,10 @@
 // if the country has a color or is hovered, each year's figure is there ("↓ 85×"). A button under the chart zooms out to every gap's true size, and
 // back.
 import { ANIMATION, axisWidth, BACKGROUND, COLORS, drawArrow, fadeScrollEdges, FOREGROUND, pinnedAxis } from "./chart-common.js";
+import { BENCHMARK_DISPLAY_SETTINGS } from "./benchmark-display-settings.js";
 import { drawingSignal, untilNextDrawing } from "./drawing.js";
-import { LAST_MONTHS } from "./formats.js";
-import { distanceFromLine, multipleLabel } from "./multiples.js";
+import { LAST_MONTHS, percent } from "./formats.js";
+import { distanceFromLine, multipleEquation, multipleLabel } from "./multiples.js";
 
 // The coverage or benchmark percentage a country needs in any one year to be in the chart.
 const MIN_PERCENTAGE = 0.02;
@@ -140,8 +143,23 @@ const SPEED_WINDOW_MS = 80;
 const SETTLE_MS = 100;
 // How long a dot stays hovered once the pointer's off it, to get to the panel.
 const LET_GO_MS = 150;
+// The panel's small graph's height, in pixels.
+const SMALL_GRAPH_HEIGHT = 80;
 // In a window narrower than this, the label at the panel's dot is on two lines.
 const NARROW_WINDOW_WIDTH = 700;
+// The room left of the small graph for its scale, the room around its lines for the
+// marked year's dots and the scale's text, those dots' radius, and its lines' width and
+// the benchmark's dashes.
+const SMALL_GRAPH_SCALE_WIDTH = 34;
+const SMALL_GRAPH_PADDING = 7;
+const SMALL_GRAPH_DOT_RADIUS = 3;
+const SMALL_GRAPH_LINE_WIDTH = 1.5;
+const BENCHMARK_LINE_DASH = [5, 4];
+// The line from the composite score to the bracket around its parts: how far they are from
+// the text, and how far the bracket's ends reach.
+const CONNECTOR_GAP = 8;
+const BRACKET_DEPTH = 10;
+const CONNECTOR_CORNER_RADIUS = 5;
 // The label at the panel's dot: its text's height, the room around its text, and
 // how far it is from the dot's edge, in pixels.
 const DOT_LABEL_LINE_HEIGHT = 15;
@@ -182,6 +200,9 @@ function multipleOf(steps) {
 // The countries with a color, by code, with their colors, once the visitor's changed them,
 // so they're kept when another choice changes.
 let pickedColors = null;
+// Whether the calculation under the chart is unfolded, kept from dot to dot and when a
+// choice changes.
+let isCalculationOpen = false;
 
 // years: from measuresByYear in chart-data.js, the last of them the last 12 months.
 export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focus }) {
@@ -218,6 +239,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
         mentionsPercentage: country.mentionsPercentage,
         benchmarkPercentage: country.benchmarkPercentage,
         benchmarkFigure: country.benchmarkFigure,
+        compositeParts: year.compositeParts,
       });
     }
   }
@@ -239,6 +261,10 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   let shownEdge = MULTIPLES.edge;
   let zoomFrame = null;
   const openingRange = placeDots(dots, shownEdge, pinned);
+
+  // One scale for every country's small graph, so they can be compared from
+  // one dot to the next.
+  const smallGraphScaleTop = roundScaleTop(Math.max(...dots.flatMap(dot => [dot.mentionsPercentage, dot.benchmarkPercentage])));
 
   const longestSentence = findLongestSentence(dots, benchmarkDisplaySettings);
 
@@ -340,6 +366,15 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     fadeScrollEdges(scrollArea);
   });
   resizeObserver.observe(scrollArea);
+  // Its small graph is as wide as it has room for.
+  let panelWidth = panel.clientWidth;
+  const panelResizeObserver = new ResizeObserver(() => {
+    if (panel.clientWidth === panelWidth) return;
+    panelWidth = panel.clientWidth;
+    drawPanel();
+  });
+  panelResizeObserver.observe(panel);
+  untilNextDrawing(() => panelResizeObserver.disconnect());
   untilNextDrawing(() => resizeObserver.disconnect());
   scrollArea.addEventListener(
     "scroll",
@@ -632,8 +667,65 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     }
     // These are new ones, but the zoom button, so a focused one passes its focus on.
     const focusedIndex = [...panel.querySelectorAll("button")].indexOf(document.activeElement);
-    panel.replaceChildren(zoomButton, ...stepButtons(panelDot));
+    panel.replaceChildren(calculationToggle(), zoomButton, ...stepButtons(panelDot));
+    if (isCalculationOpen) addCalculation(panelDot);
     panel.querySelectorAll("button")[focusedIndex]?.focus({ preventScroll: true });
+  }
+
+  function calculationToggle() {
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "step-button calculation-toggle";
+    toggle.setAttribute("aria-expanded", String(isCalculationOpen));
+    const label = document.createElement("span");
+    label.textContent = "Calculation";
+    toggle.append(label);
+    toggle.addEventListener("click", () => {
+      isCalculationOpen = !isCalculationOpen;
+      drawPanel();
+    });
+    return toggle;
+  }
+
+  // Adds where a dot's gap comes from to the panel: under its country and year, what its
+  // composite score averages, the division, and then the small graph and its key.
+  function addCalculation(dot) {
+    const color = pinned.get(dot.code) ?? FOREGROUND;
+
+    const heading = document.createElement("h3");
+    const name = document.createElement("strong");
+    name.textContent = dot.name;
+    name.style.color = color;
+    heading.append(name, ` in ${yearInSentence(dot)}`);
+
+    const graphAndKey = document.createElement("div");
+    graphAndKey.className = "graph-and-key";
+    graphAndKey.append(graphKey(color, benchmarkDisplaySettings));
+
+    const multiple = dot.mentionsPercentage / dot.benchmarkPercentage;
+    const benchmarkFigure = benchmarkDisplaySettings.formatFigure?.(dot.benchmarkFigure) ?? null;
+    const division = document.createElement("div");
+    division.className = "division";
+    division.append(...multipleEquation({ ...dot, multiple }, benchmarkDisplaySettings, { benchmarkFigure, roundingNote: "Calculated before rounding" }));
+
+    const breakdown = document.createElement("div");
+    breakdown.className = "breakdown";
+    if (dot.compositeParts) breakdown.append(compositePartsList(dot));
+    breakdown.append(division);
+
+    const calculation = document.createElement("div");
+    calculation.className = "calculation";
+    // In the order it's worked out: the score's parts, the division, and then every year's.
+    calculation.append(heading, breakdown, graphAndKey);
+    panel.append(calculation);
+
+    // Once it's in the page, to be as wide as its column. At least enough to draw it while
+    // the page is hidden, when that has no width.
+    const graphWidth = Math.max(80, graphAndKey.clientWidth);
+    const countryDots = dots.filter(other => other.code === dot.code);
+    graphAndKey.append(smallPercentagesGraph({ years, countryDots, markedDot: dot, color, scaleTop: smallGraphScaleTop, graphWidth, graphHeight: SMALL_GRAPH_HEIGHT }));
+    // Last, once everything's where it'll be.
+    if (dot.compositeParts) calculation.append(scoreConnector(calculation, dot));
   }
 
   function drawSentenceAndPanel() {
@@ -1337,10 +1429,192 @@ const pinnedAndHoveredInFront = {
   },
 };
 
+// What a dot's composite score is made of, a line each, with the country's
+// share and its own figure:
+//
+//   population          1.6%   120M
+//   GDP                0.15%  $110B
+//   conflict deaths    55.1%   130K
+function compositePartsList(dot) {
+  const list = document.createElement("div");
+  list.className = "composite-parts";
+  const addCell = (className, text) => {
+    const cell = document.createElement("span");
+    cell.className = className;
+    cell.textContent = text;
+    list.append(cell);
+  };
+  for (const [benchmark, { figures, percentages }] of Object.entries(dot.compositeParts)) {
+    const { noun, formatFigure } = BENCHMARK_DISPLAY_SETTINGS[benchmark];
+    addCell("part", noun);
+    addCell("percentage", percent(percentages[dot.code]));
+    addCell("figure", formatFigure(figures[dot.code]));
+  }
+  return list;
+}
+
+// A bracket on the right of what the composite score's made of, and a line from it to the
+// score, in the division. calculation: what they're both in, in the page already, to measure
+// where they are.
+function scoreConnector(calculation, dot) {
+  const box = calculation.getBoundingClientRect();
+  // Under its border, where the lines' SVG starts.
+  const boxTop = box.top + calculation.clientTop;
+  // In the middle of a pixel, so the lines are sharp.
+  const xOf = windowX => Math.round(windowX - box.left) + 0.5;
+  const middleOf = element => {
+    const { top, bottom } = element.getBoundingClientRect();
+    return Math.round((top + bottom) / 2 - boxTop) - 0.5;
+  };
+  // The division's larger share is on top, the coverage if it's over-covered.
+  const scoreRow = dot.gap >= 0 ? 1 : 0;
+  const score = calculation.querySelectorAll(".gap-equation .unit")[scoreRow];
+  const scoreLabel = calculation.querySelectorAll(".gap-equation .label")[scoreRow];
+  const list = calculation.querySelector(".composite-parts");
+  const scoreLeft = scoreLabel.getBoundingClientRect().left;
+  const scoreRight = score.getBoundingClientRect().right;
+  const listRight = list.getBoundingClientRect().right;
+  // The parts are on the score's left, or over it where there's no room, and then the line
+  // goes around on the right.
+  const isBeside = listRight < scoreLeft;
+  const startX = isBeside ? xOf(scoreLeft - CONNECTOR_GAP) : xOf(scoreRight + CONNECTOR_GAP);
+  const startY = middleOf(score);
+  const bracketTop = middleOf(list.firstElementChild);
+  const bracketBottom = middleOf(list.lastElementChild);
+  const bracketMiddle = Math.floor((bracketTop + bracketBottom) / 2) + 0.5;
+
+  const bracketEnds = xOf(listRight + CONNECTOR_GAP);
+  const bracketX = bracketEnds + BRACKET_DEPTH;
+  // Where the line turns to go up or down to the bracket's middle.
+  const turnX = isBeside ? Math.round((startX + bracketX) / 2) + 0.5 : bracketX + BRACKET_DEPTH;
+  const line = [[startX, startY], [turnX, startY], [turnX, bracketMiddle], [bracketX, bracketMiddle]];
+  // Level with the bracket's middle, it has no turns.
+  const isLevel = Math.abs(startY - bracketMiddle) <= 1;
+  const straightLine = [[startX, bracketMiddle], [bracketX, bracketMiddle]];
+  const bracket = [[bracketEnds, bracketTop], [bracketX, bracketTop], [bracketX, bracketBottom], [bracketEnds, bracketBottom]];
+  const connector = svgElement("svg", { class: "score-connector", "aria-hidden": "true" });
+  connector.append(svgElement("path", { d: roundedPath(isLevel ? straightLine : line) + roundedPath(bracket) }));
+  return connector;
+}
+
+// An SVG path through points, [x, y], each straight across or down from the last, with its
+// corners rounded.
+function roundedPath(points) {
+  let path = `M${points[0].join(" ")}`;
+  for (let index = 1; index < points.length - 1; index++) {
+    const corner = points[index];
+    const before = pointToward(corner, points[index - 1], CONNECTOR_CORNER_RADIUS);
+    const after = pointToward(corner, points[index + 1], CONNECTOR_CORNER_RADIUS);
+    path += `L${before.join(" ")}Q${corner.join(" ")} ${after.join(" ")}`;
+  }
+  return `${path}L${points.at(-1).join(" ")}`;
+}
+
+// The point a distance from one point toward another.
+function pointToward([x, y], [towardX, towardY], distance) {
+  return [x + Math.sign(towardX - x) * distance, y + Math.sign(towardY - y) * distance];
+}
+
+// The panel's small graph: a country's coverage (solid) and benchmark (dashed)
+// over the years, in percentages, with the marked dot's year picked out
+// by a line between the two, the gap. scaleTop: the percentage at its top.
+function smallPercentagesGraph({ years, countryDots, markedDot, color, scaleTop, graphWidth, graphHeight }) {
+  const plotLeft = SMALL_GRAPH_SCALE_WIDTH + SMALL_GRAPH_PADDING;
+  const plotWidth = graphWidth - SMALL_GRAPH_PADDING - plotLeft;
+  const plotHeight = graphHeight - 2 * SMALL_GRAPH_PADDING;
+  const xOf = yearIndex => plotLeft + (plotWidth * yearIndex) / Math.max(1, years.length - 1);
+  const yOf = percentage => SMALL_GRAPH_PADDING + plotHeight * (1 - percentage / scaleTop);
+
+  const svg = svgElement("svg", { width: graphWidth, height: graphHeight });
+  for (const percentage of [0, scaleTop]) {
+    const y = yOf(percentage);
+    svg.append(svgElement("line", { class: "grid-line", x1: SMALL_GRAPH_SCALE_WIDTH, x2: graphWidth, y1: y, y2: y }));
+    const label = svgElement("text", { x: SMALL_GRAPH_SCALE_WIDTH - 6, y, "text-anchor": "end", "dominant-baseline": "central" });
+    // Rounded to drop floating point's leftovers: 0.5, 3, 10.
+    label.textContent = `${Number((100 * percentage).toPrecision(3))}%`;
+    svg.append(label);
+  }
+  const markedX = xOf(markedDot.yearIndex);
+  const coverageY = yOf(markedDot.mentionsPercentage);
+  const benchmarkY = yOf(markedDot.benchmarkPercentage);
+  svg.append(svgElement("line", { class: "marked-gap", x1: markedX, x2: markedX, y1: coverageY, y2: benchmarkY }));
+
+  const lines = [
+    { percentageOf: dot => dot.mentionsPercentage, dash: [] },
+    { percentageOf: dot => dot.benchmarkPercentage, dash: BENCHMARK_LINE_DASH },
+  ];
+  for (const { percentageOf, dash } of lines) {
+    const points = countryDots.map(dot => ({ yearIndex: dot.yearIndex, x: xOf(dot.yearIndex), y: yOf(percentageOf(dot)) }));
+    svg.append(svgElement("path", { d: yearByYearPath(points), fill: "none", stroke: color, "stroke-width": SMALL_GRAPH_LINE_WIDTH, "stroke-dasharray": dash.join(" ") }));
+  }
+  for (const y of [coverageY, benchmarkY]) svg.append(svgElement("circle", { cx: markedX, cy: y, r: SMALL_GRAPH_DOT_RADIUS, fill: FOREGROUND }));
+
+  const graph = document.createElement("div");
+  graph.className = "small-graph";
+  graph.style.width = `${graphWidth}px`;
+  graph.append(svg);
+
+  // The first and last years, at the graph's ends.
+  const yearLabels = document.createElement("div");
+  yearLabels.className = "years";
+  yearLabels.style.paddingLeft = `${SMALL_GRAPH_SCALE_WIDTH}px`;
+  for (const { year } of [years[0], years.at(-1)]) {
+    const label = document.createElement("span");
+    label.textContent = year;
+    yearLabels.append(label);
+  }
+  graph.append(yearLabels);
+  return graph;
+}
+
+// Which of the small graph's lines is which.
+function graphKey(color, benchmarkDisplaySettings) {
+  const key = document.createElement("div");
+  key.className = "key";
+  const lines = [
+    { style: "solid", label: "Coverage" },
+    { style: "dashed", label: benchmarkDisplaySettings.label },
+  ];
+  for (const { style, label } of lines) {
+    const line = document.createElement("div");
+    line.append(lineSwatch(color, style), label);
+    key.append(line);
+  }
+  return key;
+}
+
+// A short sample of a line in the small graph, "solid" or "dashed".
+function lineSwatch(color, style) {
+  const swatch = document.createElement("span");
+  swatch.className = `swatch ${style}`;
+  swatch.style.color = color;
+  swatch.style.borderTopColor = color;
+  swatch.style.borderTopStyle = style;
+  return swatch;
+}
+
+// The top of the small graph's scale: the first number at or over the highest
+// percentage that's round: 20%, 30%, 60%.
+function roundScaleTop(highestPercentage) {
+  const powerOfTen = 10 ** Math.floor(Math.log10(highestPercentage));
+  return powerOfTen * [1, 2, 3, 4, 5, 6, 8, 10].find(digit => digit * powerOfTen >= highestPercentage);
+}
+
 function svgElement(tagName, attributes) {
   const element = document.createElementNS("http://www.w3.org/2000/svg", tagName);
   for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
   return element;
+}
+
+// An SVG path through points, joined as strokeYearByYear's are.
+function yearByYearPath(points) {
+  const sorted = [...points].sort((a, b) => a.yearIndex - b.yearIndex);
+  let path = "";
+  for (const [index, point] of sorted.entries()) {
+    const isAfterTheYearBefore = index > 0 && sorted[index - 1].yearIndex === point.yearIndex - 1;
+    path += `${isAfterTheYearBefore ? "L" : "M"}${point.x.toFixed(1)} ${point.y.toFixed(1)}`;
+  }
+  return path;
 }
 
 // The years: a tick per year, from FIRST_YEAR_ROOM past the left axis to the plot's right
