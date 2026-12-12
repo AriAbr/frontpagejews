@@ -153,6 +153,7 @@
           </h2>
           {# One card: what one dot says in words, the chart, and under it, that dot up close. #}
           <div id="gaps-dots-card">
+            {# What a dot says in words, with room kept for the longest (see reserveSentenceRoom). #}
             <div id="gaps-dots-sentence"></div>
             <div class="scatter-row">
               {# The y-axis, copied here by the script, beside the plot, which scrolls sideways on a phone. #}
@@ -167,6 +168,8 @@
             <div id="gaps-dots-panel">
               <button type="button" class="step-button" id="gaps-dots-zoom" hidden></button>
             </div>
+            {# While the data loads, if it takes a moment (see dashboard.css). #}
+            <div class="spinner" aria-hidden="true"></div>
           </div>
         </section>
       </div>

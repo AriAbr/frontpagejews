@@ -10,10 +10,6 @@ export const FOREGROUND = cssVar("--fg").trim();
 // Israel's color, --focus in dashboard.css.
 export const COLORS = { focus: cssVar("--focus").trim() };
 
-// A short rise from the axis: shows the chart being built without the full
-// second of the default.
-export const ANIMATION = { duration: 500, easing: "easeOutCubic" };
-
 // The page's font rather than Chart.js's Helvetica, so the ticks and labels on
 // the canvas match the page's own text around them.
 Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;

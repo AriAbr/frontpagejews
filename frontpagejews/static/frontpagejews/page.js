@@ -8,19 +8,22 @@
 // two are easy to compare. Back and forward go between the choices the same
 // way.
 import { BENCHMARK_DISPLAY_SETTINGS } from "./benchmark-display-settings.js";
-import { ANIMATION } from "./chart-common.js";
 import { countryName, measuresByYear } from "./chart-data.js";
 import { choicesFromUrl } from "./choices.js";
 import { setUpControls } from "./controls.js";
 import { startNextDrawing } from "./drawing.js";
 import { LAST_MONTHS, timeAgo } from "./formats.js";
-import { drawGapsDotsChart } from "./gaps-dots-chart.js";
+import { drawGapsDotsChart, reserveSentenceRoom } from "./gaps-dots-chart.js";
 import { drawSummaryBar } from "./summary-bar.js";
 
 // The parts of the page a drawing fills in. Each is copied as the server sent
 // it, before the first drawing, and put back from the copy before each next
-// one, so every drawing starts from the same empty page.
-const DRAWN_PARTS = [".controls", "#summary", "#charts"];
+// one, so every drawing starts from the same empty page. Not the chart's
+// canvas, which stays, so the next drawing moves its dots from where they were,
+// and the chart stays scrolled where it was on a phone.
+const DRAWN_PARTS = [".controls", "#summary", "#gaps-dots-sentence", "#gaps-dots-panel"];
+// In the copy too, before the data's fetched.
+reserveSentenceRoom();
 const blankParts = DRAWN_PARTS.map(selector => document.querySelector(selector).cloneNode(true));
 
 // The query string drawn last (null before the first drawing), and how many
@@ -60,12 +63,7 @@ async function drawChoices(queryString) {
   // A later choice came while this one's data loaded: it's drawn instead.
   if (!isLatestDrawing()) return;
 
-  if (!isFirstDrawing) {
-    // A change of choice is shown at once, so the two drawings can be told
-    // apart: only the page's first drawing animates.
-    ANIMATION.duration = 0;
-    clearDrawing();
-  }
+  if (!isFirstDrawing) clearDrawing();
   draw(prepared);
   queryDrawn = queryString;
 }
