@@ -14,7 +14,8 @@
 // chart. That dot always has a small label, with its gap, and is bigger, and its year's
 // picked out on the axis.
 //
-// Under the chart, in the same card, is a button to zoom.
+// Under the chart, in the same card, are buttons to zoom and to go to the dots beside this
+// one.
 //
 // The countries with a color are picked over the card, beside the page's other choices:
 // a button shows them, and opens a panel with every country's name (see
@@ -187,6 +188,16 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   const canvas = document.getElementById("gaps-dots-chart");
   Chart.getChart(canvas)?.destroy();
   let hoveredCode = null;
+  // Whether the pointer's last move was really one: the browser also sends them when
+  // the page scrolls under a still pointer.
+  let hasPointerMoved = false;
+  // Whether the sentence's dot was chosen, or the pointer moved in the card since, rather
+  // than the page only scrolling under a still pointer. Until Escape, or a click outside
+  // the card, the up and down keys are the chart's.
+  let isDotChosen = false;
+  // Whether Escape let go of the chart, with the pointer still on it. Until that really moves,
+  // nothing's hovered and the arrow keys scroll the page.
+  let isLetGoByEscape = false;
 
   // Every country's dots, those in the chart picked out below.
   const allDots = [];
@@ -353,6 +364,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     if (event.pointerType === "touch") return;
     clearTimeout(settleTimer);
     clearTimeout(letGoTimer);
+    hasPointerMoved = event.movementX !== 0 || event.movementY !== 0;
     hoverName(event.target.closest(".country-name")?.dataset.code ?? null);
   });
   namesElement.addEventListener("pointerleave", event => {
@@ -362,8 +374,9 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   panel.addEventListener(
     "pointerenter",
     event => {
-      if (event.pointerType === "touch") return;
+      if (event.pointerType === "touch" || isLetGoByEscape) return;
       clearTimeout(settleTimer);
+      hasPointerMoved = true;
       hoverDot(panelDot);
     },
     { signal: drawingSignal() },
@@ -372,6 +385,33 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     "pointerleave",
     event => {
       if (event.pointerType !== "touch") letGoSoon();
+    },
+    { signal: drawingSignal() },
+  );
+  const card = document.getElementById("gaps-dots-card");
+  card.addEventListener(
+    "pointermove",
+    event => {
+      if (event.movementX === 0 && event.movementY === 0) return;
+      isDotChosen = true;
+      isLetGoByEscape = false;
+    },
+    { signal: drawingSignal() },
+  );
+  card.addEventListener(
+    "pointerleave",
+    event => {
+      if (event.pointerType === "touch") return;
+      isLetGoByEscape = false;
+      letGoSoon();
+    },
+    { signal: drawingSignal() },
+  );
+  // A click anywhere else gives the up and down keys back to the page.
+  document.addEventListener(
+    "pointerdown",
+    event => {
+      if (!card.contains(event.target)) isDotChosen = false;
     },
     { signal: drawingSignal() },
   );
@@ -461,6 +501,9 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   listen("pointermove", event => {
     // A finger moving is scrolling.
     if (event.pointerType === "touch") return;
+    hasPointerMoved = event.movementX !== 0 || event.movementY !== 0;
+    if (isLetGoByEscape && !hasPointerMoved) return;
+    if (hasPointerMoved) isDotChosen = true;
     const move = moveOf(event);
     recentMoves = withMove(recentMoves, move);
     clearTimeout(settleTimer);
@@ -494,6 +537,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   listen("click", event => {
     // A tap is for the panel. On a phone, colors are given by the names.
     if (event.pointerType === "touch") {
+      hasPointerMoved = true;
       hoverNearest({ x: event.offsetX, y: event.offsetY }, TAP_REACH);
       if (hoveredDot && isByScrollEdge(hoveredDot)) scrollToDot(hoveredDot);
       return;
@@ -515,6 +559,15 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   function letGoSoon() {
     clearTimeout(letGoTimer);
     letGoTimer = setTimeout(() => setHovered(null), LET_GO_MS);
+  }
+
+  // Of the button that has the focus too.
+  function letGoNow() {
+    clearTimeout(settleTimer);
+    clearTimeout(letGoTimer);
+    isLetGoByEscape = true;
+    setHovered(null);
+    if (card.contains(document.activeElement)) document.activeElement.blur();
   }
 
   function distanceToHovered({ x, y }) {
@@ -560,6 +613,8 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   function hoverDot(dot) {
     clearTimeout(letGoTimer);
     if (dot === hoveredDot) return;
+    isLetGoByEscape = false;
+    isDotChosen = hasPointerMoved;
     const isNewInPanel = dot !== panelDot;
     panelDot = dot;
     hoveredDot = dot;
@@ -575,12 +630,60 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
       panel.replaceChildren();
       return;
     }
-    panel.replaceChildren(zoomButton);
+    // These are new ones, but the zoom button, so a focused one passes its focus on.
+    const focusedIndex = [...panel.querySelectorAll("button")].indexOf(document.activeElement);
+    panel.replaceChildren(zoomButton, ...stepButtons(panelDot));
+    panel.querySelectorAll("button")[focusedIndex]?.focus({ preventScroll: true });
   }
 
   function drawSentenceAndPanel() {
     showSentence(panelDot, longestSentence, pinned, benchmarkDisplaySettings);
     drawPanel();
+  }
+
+  // The panel's buttons: to the country's dots in the years before and after, skipping
+  // any without one, and up and down, to the dots next
+  // above and below in the same year, the next more and less covered countries.
+  function stepButtons(dot) {
+    const directions = [
+      { className: "previous-dot", label: "Previous year", nextDot: dotYearsAway(dot, -1) },
+      { className: "dot-above", label: "Next country up", nextDot: dotCountriesAway(dot, 1) },
+      { className: "dot-below", label: "Next country down", nextDot: dotCountriesAway(dot, -1) },
+      { className: "next-dot", label: "Next year", nextDot: dotYearsAway(dot, 1) },
+    ];
+    return directions.map(({ className, label, nextDot }) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = `step-button ${className}`;
+      button.setAttribute("aria-label", label);
+      // Its arrow, drawn and turned in dashboard.css.
+      const arrow = document.createElement("span");
+      arrow.className = "arrow";
+      button.append(arrow);
+      button.disabled = !nextDot;
+      button.addEventListener("click", () => stepTo(nextDot));
+      return button;
+    });
+  }
+
+  function dotYearsAway(dot, step) {
+    const countryDots = dots.filter(other => other.code === dot.code);
+    return countryDots[countryDots.indexOf(dot) + step] ?? null;
+  }
+
+  // By their gaps, so past the chart's edge too, where the dots are level.
+  function dotCountriesAway(dot, step) {
+    const yearDots = dots.filter(other => other.yearIndex === dot.yearIndex).sort((a, b) => a.gap - b.gap);
+    return yearDots[yearDots.indexOf(dot) + step] ?? null;
+  }
+
+  function stepTo(dot) {
+    if (!dot) return;
+    clearTimeout(settleTimer);
+    const isNewYear = dot.yearIndex !== panelDot.yearIndex;
+    hoverDot(dot);
+    isDotChosen = true;
+    if (isNewYear || isByScrollEdge(dot)) scrollToDot(dot);
   }
 
   // Whether a dot's so near the edge of what's in view that its label is cut off.
@@ -596,6 +699,38 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     const isMotionReduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     scrollArea.scrollTo({ left: x - axisWidth(chart) - scrollArea.clientWidth / 2, behavior: isMotionReduced ? "auto" : "smooth" });
   }
+
+  // The arrow keys do what the panel's buttons do. Left and right, anywhere on the page:
+  // nothing else on it scrolls sideways. Up and down also scroll the page, so only once a
+  // dot's been chosen, by the pointer, a tap or the buttons, and not past the last
+  // country. Escape, or a click outside the card, gives them back to the page.
+  document.addEventListener(
+    "keydown",
+    event => {
+      const yearStep = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+      const countryStep = { ArrowUp: 1, ArrowDown: -1 }[event.key];
+      const isForSomethingElse = event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.target.closest?.("input, select, textarea");
+      if (!panelDot || isForSomethingElse) return;
+      if (event.key === "Escape" && isDotChosen) {
+        isDotChosen = false;
+        letGoNow();
+      }
+      if (yearStep) {
+        event.preventDefault();
+        // Going through the years from elsewhere on the page doesn't take up and down too.
+        const wasDotChosen = isDotChosen || card.matches(":hover");
+        stepTo(dotYearsAway(panelDot, yearStep));
+        isDotChosen = wasDotChosen;
+      }
+      if (countryStep && isDotChosen) {
+        const nextDot = dotCountriesAway(panelDot, countryStep);
+        if (!nextDot) return;
+        event.preventDefault();
+        stepTo(nextDot);
+      }
+    },
+    { signal: drawingSignal() },
+  );
 
   function setHovered(code) {
     if (code !== hoveredDot?.code) hoveredDot = null;
