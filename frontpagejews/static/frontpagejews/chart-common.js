@@ -55,7 +55,8 @@ export function pinnedAxis(axisCanvas) {
 
 // The page's arrow, drawn on a canvas in the color,
 // centered at x, y and pointing at `angle` (radians, 0 pointing right).
-export function drawArrow(ctx, x, y, angle, color, width) {
+// lineWidth is in the icon's own units, before it's scaled.
+export function drawArrow(ctx, x, y, angle, color, width, lineWidth = 1.6) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
@@ -64,7 +65,7 @@ export function drawArrow(ctx, x, y, angle, color, width) {
   ctx.scale(scale, scale);
   ctx.translate(-6, -5);
   ctx.strokeStyle = color;
-  ctx.lineWidth = 1.6;
+  ctx.lineWidth = lineWidth;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.stroke(new Path2D("M1 5h10M7 1l4 4-4 4"));

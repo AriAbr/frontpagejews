@@ -8,6 +8,15 @@
 // smaller ones' gaps swing from year to year, crowding the chart with a
 // noisy story.
 //
+// For conflict deaths, a country's years with too few to give it a multiple (see
+// fewestForAMultiple) are in a section over the chart, a small chart of its own over a
+// dotted line across the whole chart, with its title on the axis, "Under 25 deaths", and a
+// break mark, "//", by the line. In it, the higher a dot, the more coverage, on its own
+// scale, from none to the most. A country's line runs along it like anywhere else, but
+// between it and the plot, the scales don't meet, so the line fades out into the break
+// from both sides, as it does off the plot's edge. Zoomed out, with nothing off the edge,
+// it runs straight across.
+//
 // Over the chart, a sentence says what one dot means: "In 2026, Israel got 11× its
 // expected coverage, based on its population, GDP and conflict deaths." It opens on Israel's latest dot, and
 // then stays on the last dot hovered, so there's always an example of how to read the
@@ -98,8 +107,17 @@ const ZOOM_MS = 500;
 const GRAY_LINE_COLOR = "#a8a29e59";
 const GRAY_LINE_WIDTH = 0.7;
 const COLORED_LINE_WIDTH = 1.5;
-// How far from the plot's edge a line running off it starts to fade, in pixels.
-const EDGE_FADE = 60;
+// How far from the plot's edge a line running off it starts to fade, in pixels: about as far
+// as there's room for over the break, under the section for too few deaths, so it fades
+// the same everywhere.
+const EDGE_FADE = 24;
+// How far around the labels past the edge the lines under them are cut, in pixels.
+const LABEL_OUTLINE_WIDTH = 2;
+// How far from the line under the section for too few deaths the lines fading toward it are
+// gone, over it and under it, in pixels.
+const BREAK_CLEARANCE = 6;
+// How many steps a fade's eased in (see fadeStops).
+const FADE_STEPS = 6;
 // The names at the lines' ends: this size, this far from the last dot, at least this far
 // apart up and down, with this much room for them from the middle of the last year to the
 // chart's edge: enough for "Afghanistan". A longer one wraps.
@@ -176,6 +194,30 @@ const POINTS_PER_YEAR = 12;
 // The panel's year on the axis: its size, in pixels.
 const YEAR_BADGE_PADDING = 6;
 const YEAR_BADGE_HEIGHT = 18;
+// The section over the chart for the years with too few deaths, in pixels: the height its
+// dots go up, by coverage, from none to the most covered, zoomed in and zoomed out, when it
+// has more room, with room over and under it, and over the line under it, which is this far
+// over the plot.
+const TOO_FEW_SECTION_HEIGHT = 48;
+const ZOOMED_OUT_TOO_FEW_SECTION_HEIGHT = 80;
+const TOO_FEW_SECTION_PADDING = 10;
+// Under its dots, more, so the lines from the lowest have room to fade out before the line.
+const TOO_FEW_SECTION_BOTTOM_PADDING = 18;
+const TOO_FEW_SECTION_GAP = 18;
+// The line under it, across the plot, setting it apart as a chart of its own.
+const TOO_FEW_SECTION_LINE_COLOR = "#a8a29e80";
+// The lines the chart's read against, the expected line and the one under the section for
+// too few deaths, are dotted like the grid lines, but with bigger dots, so they aren't taken
+// for a country's line, or for just another grid line: dots this wide, this far apart, in
+// pixels.
+const EXPECTED_LINE_COLOR = "#a8a29e";
+const REFERENCE_LINE_DOT_SIZE = 2;
+const REFERENCE_LINE_DOT_SPACING = 6;
+// Beside that line, with the axis's numbers, two slashes, the way charts mark a break in
+// their scale: this far apart, this wide and leaning this far, in pixels.
+const SCALE_BREAK_GAP = 6;
+const SCALE_BREAK_SLASH_WIDTH = 12;
+const SCALE_BREAK_SLASH_LEAN = 6;
 
 // A gap by multiple, in the gaps chart's steps (see distanceFromLine), so it
 // reads the same in both: 2× and 1/2 one step from the line, 5× and 1/5 four.
@@ -239,15 +281,18 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   let isLetGoByEscape = false;
 
   // Every country's dots, those in the chart picked out below.
+  const { fewestForAMultiple = 0 } = benchmarkDisplaySettings;
   const allDots = [];
   for (const [yearIndex, year] of years.entries()) {
     for (const country of year.measures) {
-      const gap = MULTIPLES.gap(country);
-      if (gap === null) continue;
+      const isInTooFewSection = country.benchmarkFigure < fewestForAMultiple && country.mentionsPercentage > 0;
+      const gap = isInTooFewSection ? null : MULTIPLES.gap(country);
+      if (gap === null && !isInTooFewSection) continue;
       allDots.push({
         x: yearIndex,
         y: gap,
         gap,
+        isInTooFewSection,
         yearIndex,
         code: country.code,
         name: names[country.code] ?? country.code,
@@ -275,13 +320,18 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     const yearIndexes = new Set(countryDots.map(dot => dot.yearIndex));
     for (const dot of countryDots) dot.isAlone = !yearIndexes.has(dot.yearIndex - 1) && !yearIndexes.has(dot.yearIndex + 1);
   }
+  const plotDots = dots.filter(dot => !dot.isInTooFewSection);
   // How far the furthest dot is from the line, which zooming out shows.
-  const furthestGap = Math.max(0, ...dots.map(dot => Math.abs(dot.gap)));
+  const furthestGap = Math.max(0, ...plotDots.map(dot => Math.abs(dot.gap)));
   let isZoomedOut = isZoomedOutKept && furthestGap > MULTIPLES.edge;
   // How far the chart shows either way, on its way from one to the other while zooming.
   let shownEdge = isZoomedOut ? furthestGap : MULTIPLES.edge;
   let zoomFrame = null;
-  const placedRange = placeDots(dots, shownEdge, pinned);
+  // How tall the section for too few deaths is, on its way from one size to the other while
+  // zooming.
+  let sectionHeight = isZoomedOut ? ZOOMED_OUT_TOO_FEW_SECTION_HEIGHT : TOO_FEW_SECTION_HEIGHT;
+  const placed = placeDots(dots, shownEdge, pinned, sectionHeight);
+  const placedRange = placed.range;
   // The dots start where the last drawing left them, and move to their places once the
   // chart's drawn, each in its own year all the way. A country new to the chart, and on the
   // page's first drawing every one, rises from the line.
@@ -299,6 +349,9 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   // One scale for every country's small graph, so they can be compared from
   // one dot to the next.
   const smallGraphScaleTop = roundScaleTop(Math.max(...dots.flatMap(dot => [dot.mentionsPercentage, dot.benchmarkPercentage])));
+
+  // On the axis, beside the section. On two lines, to fit.
+  const tooFewSectionLabel = [`Under ${fewestForAMultiple}`, "deaths"];
 
   // The dot the panel's for: to start with, the one it was for before the choices changed,
   // or that country's latest, if it has none that year any more, or Israel's latest, or if
@@ -336,6 +389,10 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
       newChart.$hoveredCode = null;
       newChart.$panelDot = panelDot;
       newChart.$endLabels = [];
+      newChart.$tooFewSection = placed.tooFewSection && { ...placed.tooFewSection, label: tooFewSectionLabel };
+      // How far the lines across the break fade out: all the way while the plot's cut off,
+      // not at all zoomed out, and in between while zooming (see strokeYearByYear).
+      newChart.$breakFading = isCutOff(dots) ? 1 : 0;
     },
   };
 
@@ -348,7 +405,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
 
   const chart = new Chart(canvas, {
     type: "scatter",
-    plugins: [drawingState, yAxisLabels, pinnedAxis(document.getElementById("gaps-dots-y-axis")), linesBetweenYears, pinnedAndHoveredInFront, pastEdgeLabels, endLabels, yearBadge, panelDotLabel],
+    plugins: [drawingState, axisLines, yAxisLabels, pinnedAxis(document.getElementById("gaps-dots-y-axis")), linesBetweenYears, pinnedAndHoveredInFront, pastEdgeLabels, endLabels, yearBadge, panelDotLabel],
     data: {
       datasets: [
         {
@@ -376,18 +433,19 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
         x: yearsAxis(years),
         y: {
           ...shownRange,
-          border: { display: false, dash: context => (context.tick.value === 0 ? [] : GRID_DASH) },
+          border: { display: false },
           afterFit: scale => {
             scale.width = Y_AXIS_WIDTH;
           },
           // Written by yAxisLabels instead, centered.
           ticks: { stepSize: 1, callback: () => "" },
           afterBuildTicks: scale => {
-            scale.ticks = spacedGridValues(scale, MULTIPLES.gridValues).map(value => ({ value }));
+            scale.ticks = spacedGridValues(scale, MULTIPLES.gridValues, highestGridValue(scale)).map(value => ({ value }));
           },
           grid: {
             drawTicks: false,
-            color: context => (context.tick.value === 0 ? "#a8a29e" : GRID_COLOR),
+            // Drawn by axisLines instead, lined up with the expected line.
+            display: false,
           },
         },
       },
@@ -547,16 +605,24 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     cancelAnimationFrame(zoomFrame);
     const startEdge = shownEdge;
     const startXs = dots.map(dot => dot.x);
-    placeDots(dots, edge, pinned);
+    const startSectionHeight = sectionHeight;
+    const endSectionHeight = edge === MULTIPLES.edge ? TOO_FEW_SECTION_HEIGHT : ZOOMED_OUT_TOO_FEW_SECTION_HEIGHT;
+    placeDots(dots, edge, pinned, endSectionHeight);
     const endXs = dots.map(dot => dot.x);
+    const startFading = chart.$breakFading;
+    const endFading = isCutOff(dots) ? 1 : 0;
     const duration = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : ZOOM_MS;
     const startTime = performance.now();
     const step = now => {
       const time = duration === 0 ? 1 : Math.min(1, Math.max(0, now - startTime) / duration);
       const eased = time * time * (3 - 2 * time);
       shownEdge = time === 1 ? edge : startEdge * (edge / startEdge) ** eased;
-      shownRange = placeDots(dots, shownEdge, pinned);
+      sectionHeight = startSectionHeight + (endSectionHeight - startSectionHeight) * eased;
+      const placed = placeDots(dots, shownEdge, pinned, sectionHeight);
+      shownRange = placed.range;
       Object.assign(chart.options.scales.y, shownRange);
+      if (placed.tooFewSection) Object.assign(chart.$tooFewSection, placed.tooFewSection);
+      chart.$breakFading = startFading + (endFading - startFading) * eased;
       // The nudges off each other glide too, rather than changing with each frame's scale.
       if (time < 1) {
         for (const [index, dot] of dots.entries()) dot.x = startXs[index] + (endXs[index] - startXs[index]) * eased;
@@ -775,7 +841,10 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     const shortLabels = hasShortLabels ? { coverageLabel: "Coverage", benchmarkLabel: benchmarkDisplaySettings.phoneLabel } : {};
     const division = document.createElement("div");
     division.className = "division";
-    division.append(...multipleEquation({ ...dot, multiple }, benchmarkDisplaySettings, { benchmarkFigure, roundingNote: "Calculated before rounding", ...shortLabels }));
+    // In the section for too few deaths, a multiple says nothing, so there's none.
+    const { noun, fewestForAMultiple } = benchmarkDisplaySettings;
+    const noMultipleNote = dot.isInTooFewSection ? `* Fewer than ${fewestForAMultiple} ${noun}` : null;
+    division.append(...multipleEquation({ ...dot, multiple }, benchmarkDisplaySettings, { benchmarkFigure, roundingNote: "Calculated before rounding", noMultipleNote, ...shortLabels }));
     // The division's labels are the small graph's key, each share with its line.
     const [topLabel, bottomLabel] = division.querySelectorAll(".label");
     // The larger share's on top.
@@ -842,7 +911,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
 
   // By their gaps, so past the chart's edge too, where the dots are level.
   function dotCountriesAway(dot, step) {
-    const yearDots = dots.filter(other => other.yearIndex === dot.yearIndex).sort((a, b) => a.gap - b.gap);
+    const yearDots = dots.filter(other => other.yearIndex === dot.yearIndex).sort(byHeight);
     return yearDots[yearDots.indexOf(dot) + step] ?? null;
   }
 
@@ -929,7 +998,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
       pinned.set(code, PIN_COLORS.find(color => !used.has(color)));
     }
     pickedColors = new Map(pinned);
-    placeDots(dots, shownEdge, pinned);
+    placeDots(dots, shownEdge, pinned, sectionHeight);
     showPinned();
     showCursor();
     drawSentenceAndPanel();
@@ -1099,8 +1168,11 @@ export function reserveSentenceRoom() {
   document.getElementById("gaps-dots-sentence").replaceChildren(room);
 }
 
-// "In 2026, Israel got 11× its expected coverage, based on its GDP."
-function sentenceAbout(dot, { noun, madeOf = noun }) {
+// "In 2026, Israel got 11× its expected coverage, based on its GDP." Or, in the section
+// for too few deaths: "In 2026, the UK got 4.1% of the coverage, with fewer than 25
+// conflict deaths."
+function sentenceAbout(dot, { noun, madeOf = noun, fewestForAMultiple }) {
+  if (dot.isInTooFewSection) return tooFewSentenceAbout(dot, noun, fewestForAMultiple);
   const figure = MULTIPLES.figureLabel(dot.gap);
   let amount = `${figure} its expected coverage`;
   if (figure === "1×") amount = "about its expected coverage";
@@ -1112,6 +1184,19 @@ function sentenceAbout(dot, { noun, madeOf = noun }) {
   amountElement.textContent = amount;
   const sentence = document.createElement("p");
   sentence.append(`In ${yearInSentence(dot)}, `, name, " got ", amountElement, `, based on its ${madeOf}.`);
+  return sentence;
+}
+
+function tooFewSentenceAbout(dot, noun, fewestForAMultiple) {
+  const name = document.createElement("strong");
+  name.className = "name";
+  name.textContent = dot.nameInSentence;
+  const coverage = document.createElement("strong");
+  coverage.textContent = `${percent(dot.mentionsPercentage)} of the coverage`;
+  const figure = document.createElement("strong");
+  figure.textContent = `fewer than ${fewestForAMultiple} ${noun}`;
+  const sentence = document.createElement("p");
+  sentence.append(`In ${yearInSentence(dot)}, `, name, " got ", coverage, ", with ", figure, ".");
   return sentence;
 }
 
@@ -1158,25 +1243,73 @@ function pictureKey(dot) {
   return `${dot.code} ${dot.yearIndex}`;
 }
 
+// For sorting a year's dots from the bottom up: those on the plot by gap, then those in
+// the section for too few deaths, over it, by coverage.
+function byHeight(a, b) {
+  if (a.isInTooFewSection !== b.isInTooFewSection) return a.isInTooFewSection ? 1 : -1;
+  return a.isInTooFewSection ? a.mentionsPercentage - b.mentionsPercentage : a.gap - b.gap;
+}
+
+// Whether any dot's past the chart's edge, so the plot's cut off.
+function isCutOff(dots) {
+  return dots.some(dot => dot.isPastEdge);
+}
+
 // Places the dots for a chart showing as far as the edge either way: one past
 // it sits on it, as an arrow. pinned: the countries with a color, by code, whose dots are
-// kept off each other. Returns the axis's range for them, {min, max}.
-function placeDots(dots, edge, pinned) {
-  for (const dot of dots) {
+// kept off each other. The dots in the section for too few deaths go over the rest, over a
+// line, higher the more coverage they have: from none, at the bottom, to the most any of
+// them has, at the top, in a straight line, sectionHeight pixels apart. Returns the axis's
+// range for them all, {min, max}, and where the section is, {y, bottom}, its middle and
+// its line, or null with no dots in it.
+function placeDots(dots, edge, pinned, sectionHeight) {
+  const plotDots = dots.filter(dot => !dot.isInTooFewSection);
+  const sectionDots = dots.filter(dot => dot.isInTooFewSection);
+  for (const dot of plotDots) {
     dot.isPastEdge = Math.abs(dot.gap) > edge;
     dot.y = dot.isPastEdge ? Math.sign(dot.gap) * edge : dot.gap;
     // Before it's nudged.
     dot.x = dot.yearIndex;
   }
-  const heights = dots.map(dot => dot.y);
+  const heights = plotDots.map(dot => dot.y);
   const min = Math.min(0, ...heights);
   const max = Math.max(0, ...heights);
   // In proportion, so zoomed out, the furthest dots aren't cut off at the edge.
   const padding = AXIS_PADDING * Math.max(1, (max - min) / (2 * MULTIPLES.edge));
   const range = { min: min - padding, max: max + padding };
+  let tooFewSection = null;
+  if (sectionDots.length > 0) {
+    const sectionPixels = TOO_FEW_SECTION_GAP + TOO_FEW_SECTION_BOTTOM_PADDING + sectionHeight + TOO_FEW_SECTION_PADDING;
+    const unitsPerPixel = (range.max - range.min) / (PLOT_HEIGHT - sectionPixels);
+    const plotTop = range.max;
+    const bottom = plotTop + unitsPerPixel * TOO_FEW_SECTION_GAP;
+    range.max = plotTop + unitsPerPixel * sectionPixels;
+    const mostCoverage = Math.max(...sectionDots.map(dot => dot.mentionsPercentage));
+    const noCoverageY = bottom + unitsPerPixel * TOO_FEW_SECTION_BOTTOM_PADDING;
+    const coverageY = coverage => noCoverageY + (unitsPerPixel * sectionHeight * coverage) / mostCoverage;
+    tooFewSection = { y: (bottom + range.max) / 2, bottom };
+    for (const dot of sectionDots) {
+      dot.isPastEdge = false;
+      dot.y = coverageY(dot.mentionsPercentage);
+      dot.x = dot.yearIndex;
+    }
+  }
   const minGapApart = ((range.max - range.min) * DOT_ROOM) / PLOT_HEIGHT;
-  for (const yearDots of Map.groupBy(dots, dot => dot.yearIndex).values()) spreadSideways(yearDots.filter(dot => pinned.has(dot.code)), minGapApart);
-  return range;
+  for (const yearDots of Map.groupBy(dots, dot => dot.yearIndex).values()) {
+    const pinnedDots = yearDots.filter(dot => pinned.has(dot.code));
+    spreadSideways(pinnedDots.filter(dot => !dot.isInTooFewSection), minGapApart);
+    spreadSideways(pinnedDots.filter(dot => dot.isInTooFewSection), minGapApart);
+  }
+  return { range, tooFewSection };
+}
+
+// The highest grid line can go: the top of the axis, or with a section for too few
+// deaths, MIN_GRID_SPACING under it.
+function highestGridValue(scale) {
+  const section = scale.chart.$tooFewSection;
+  if (!section) return scale.max;
+  const pixelsPerUnit = scale.height / (scale.max - scale.min);
+  return section.bottom - MIN_GRID_SPACING / pixelsPerUnit;
 }
 
 // Which countries there are to pick from, under their names.
@@ -1189,7 +1322,8 @@ function showCutoffNote({ noun }) {
 
 // A Chart.js plugin writing the left axis's labels, all centered across it: a number
 // at each grid line, and "Expected" at the line, with an arrow up from it and another
-// down, to more than expected and less, unless it would run past the plot. Before the dots, for pinnedAxis to copy
+// down, to more than expected and less, unless it would run past the plot, and the section's
+// for too few deaths, "Under 25 deaths". Before the dots, for pinnedAxis to copy
 // with the axis.
 const yAxisLabels = {
   id: "yAxisLabels",
@@ -1210,6 +1344,20 @@ const yAxisLabels = {
       const isBesidePlot = arrowY - EXPECTED_ARROW_LENGTH / 2 >= chartArea.top && arrowY + EXPECTED_ARROW_LENGTH / 2 <= chartArea.bottom;
       if (isBesidePlot) drawArrow(ctx, middle, arrowY, (direction * Math.PI) / 2, Chart.defaults.color, EXPECTED_ARROW_LENGTH);
     }
+    const section = chart.$tooFewSection;
+    if (section) {
+      // Beside the line under it, with the numbers, marking the break in the scale.
+      ctx.strokeStyle = Chart.defaults.color;
+      ctx.lineWidth = 1;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      drawAxisBreak(ctx, middle, Math.round(scales.y.getPixelForValue(section.bottom)) + 0.5);
+      ctx.stroke();
+      const titleY = scales.y.getPixelForValue(section.y);
+      for (const [index, line] of section.label.entries()) {
+        ctx.fillText(line, middle, titleY + (index - (section.label.length - 1) / 2) * END_LABEL_SPACING);
+      }
+    }
     ctx.restore();
   },
 };
@@ -1224,59 +1372,81 @@ const pastEdgeLabels = {
   afterDatasetsDraw(chart) {
     const { ctx } = chart;
     const elements = chart.getDatasetMeta(0).data;
-    const panelDot = chart.$panelDot;
+    const labelYs = edgeLabelYs(chart);
     ctx.save();
     ctx.font = `${END_LABEL_FONT_SIZE}px ${Chart.defaults.font.family}`;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    // How many are in each year already, at the top and the bottom.
-    const rowsTaken = new Map();
-    const rowKey = dot => `${dot.yearIndex} ${overOrUnder(dot)}`;
-    if (panelDot?.isPastEdge) rowsTaken.set(rowKey(panelDot), 1);
     for (const [index, dot] of chart.data.datasets[0].data.entries()) {
       const color = chart.$lineColor(dot.code) ?? (dot.isAlone ? LONE_DOT_COLOR : null);
       if (!dot.isPastEdge || !color) continue;
       const { x, y } = elements[index];
       const angle = dot.gap < 0 ? Math.PI / 2 : -Math.PI / 2;
-      const isArrowOnly = dot.isLast || dot === panelDot || !chart.$lineColor(dot.code);
-      if (isArrowOnly) {
-        drawArrow(ctx, x, y, angle, color, EDGE_ARROW_LENGTH);
+      if (!labelYs.has(dot) || dot === chart.$panelDot) {
+        drawArrow(ctx, x, labelYs.get(dot) ?? y, angle, color, EDGE_ARROW_LENGTH);
         continue;
       }
-      const row = rowsTaken.get(rowKey(dot)) ?? 0;
-      rowsTaken.set(rowKey(dot), row + 1);
-      const rowY = y + (dot.gap < 0 ? -row : row) * END_LABEL_SPACING;
       // In the middle of its year, rather than where its dot's nudged to.
       const middle = chart.scales.x.getPixelForValue(dot.yearIndex);
       const text = MULTIPLES.figureLabel(dot.gap);
-      drawEdgeLabel(ctx, { text, middle, y: rowY, angle, color });
+      drawEdgeLabel(ctx, { text, middle, y: labelYs.get(dot), angle, color });
     }
     ctx.restore();
   },
 };
 
-// An arrow off the chart, and text beside it, over the lines, so it's readable.
+// Where pastEdgeLabels puts the label of each dot past the edge that gets one, by dot: in its
+// year, at the top or the bottom, a row further in for each one there already. The same
+// whichever dot's in the panel, so nothing moves when it changes: that one's label is just
+// its arrow, beside the panel's. The last year's, and those of the countries without a
+// color, just get an arrow, on the dot.
+function edgeLabelYs(chart) {
+  const elements = chart.getDatasetMeta(0).data;
+  // How many are in each year already, at the top and the bottom.
+  const rowsTaken = new Map();
+  const rowKey = dot => `${dot.yearIndex} ${overOrUnder(dot)}`;
+  const labelYs = new Map();
+  for (const [index, dot] of chart.data.datasets[0].data.entries()) {
+    if (!dot.isPastEdge || !chart.$lineColor(dot.code) || dot.isLast) continue;
+    const row = rowsTaken.get(rowKey(dot)) ?? 0;
+    rowsTaken.set(rowKey(dot), row + 1);
+    labelYs.set(dot, elements[index].y + (dot.gap < 0 ? -row : row) * END_LABEL_SPACING);
+  }
+  return labelYs;
+}
+
+// An arrow off the chart, and text beside it, over the lines, so it's readable: outlined in
+// the background's color, so the lines under it are cut only right around it.
 function drawEdgeLabel(ctx, { text, middle, y, angle, color }) {
   const width = EDGE_ARROW_LENGTH + EDGE_ARROW_GAP + ctx.measureText(text).width;
   const left = middle - width / 2;
-  ctx.fillStyle = BACKGROUND;
-  ctx.fillRect(left - EDGE_ARROW_GAP, y - END_LABEL_SPACING / 2, width + 2 * EDGE_ARROW_GAP, END_LABEL_SPACING);
-  drawArrow(ctx, left + EDGE_ARROW_LENGTH / 2, y, angle, color, EDGE_ARROW_LENGTH);
+  const arrowX = left + EDGE_ARROW_LENGTH / 2;
+  const textX = left + EDGE_ARROW_LENGTH + EDGE_ARROW_GAP;
+  // The arrow's lines are in its own units, 12 to its length (see drawArrow).
+  const arrowUnitsPerPixel = 12 / EDGE_ARROW_LENGTH;
+  drawArrow(ctx, arrowX, y, angle, BACKGROUND, EDGE_ARROW_LENGTH, 1.6 + 2 * LABEL_OUTLINE_WIDTH * arrowUnitsPerPixel);
+  ctx.save();
+  ctx.strokeStyle = BACKGROUND;
+  ctx.lineWidth = 2 * LABEL_OUTLINE_WIDTH;
+  ctx.lineJoin = "round";
+  ctx.strokeText(text, textX, y);
+  ctx.restore();
+  drawArrow(ctx, arrowX, y, angle, color, EDGE_ARROW_LENGTH);
   ctx.fillStyle = color;
-  ctx.fillText(text, left + EDGE_ARROW_LENGTH + EDGE_ARROW_GAP, y);
+  ctx.fillText(text, textX, y);
 }
 
 // The line, then each of the grid values either way that's on the
-// axis and at least MIN_GRID_SPACING from the last one kept that way, the first
-// MIN_LINE_SPACING from the line.
-function spacedGridValues(scale, gridValues) {
+// axis, up to highest, and at least MIN_GRID_SPACING from the last one kept that way,
+// the first MIN_LINE_SPACING from the line.
+function spacedGridValues(scale, gridValues, highest) {
   const pixelsPerUnit = scale.height / (scale.max - scale.min);
   const kept = [0];
   for (const side of [1, -1]) {
     let last = 0;
     for (const value of gridValues) {
       const sideValue = side * value;
-      if (sideValue > scale.max || sideValue < scale.min) break;
+      if (sideValue > highest || sideValue < scale.min) break;
       const minSpacing = last === 0 ? MIN_LINE_SPACING : MIN_GRID_SPACING;
       if ((value - last) * pixelsPerUnit < minSpacing) continue;
       kept.push(sideValue);
@@ -1389,8 +1559,8 @@ function overOrUnder(dot) {
   return dot.gap >= 0 ? "over" : "under";
 }
 
-// A Chart.js plugin labeling the panel's dot with its gap, "6.9× over", over the
-// dot or under it, whichever covers less of the chart (see labelTop). The country's name is at the line's end and in
+// A Chart.js plugin labeling the panel's dot with its gap, "6.9× over", or in the section for
+// too few deaths, its coverage, "7.5% of coverage", over the dot or under it, whichever covers less of the chart (see labelTop). The country's name is at the line's end and in
 // the panel. On a phone, it's on two lines, to cover less of the chart.
 const panelDotLabel = {
   id: "panelDotLabel",
@@ -1398,7 +1568,7 @@ const panelDotLabel = {
     const dot = chart.$panelDot;
     if (!dot) return;
     const element = panelDotElement(chart);
-    const words = [MULTIPLES.figureLabel(dot.gap), overOrUnder(dot)];
+    const words = dot.isInTooFewSection ? [percent(dot.mentionsPercentage), "of coverage"] : [MULTIPLES.figureLabel(dot.gap), overOrUnder(dot)];
     const lines = isNarrowWindow() ? words : [words.join(" ")];
     const color = chart.$lineColor(dot.code) ?? FOREGROUND;
     const { ctx } = chart;
@@ -1413,7 +1583,8 @@ const panelDotLabel = {
     // change sides, as it does.
     const radius = dot.isPastEdge ? EDGE_ARROW_LENGTH / 2 : PINNED_DOT_RADIUS + HOVER_GROWTH;
     const distance = radius + DOT_LABEL_GAP;
-    const top = labelTop(chart, dot.code, { left, width, height, over: element.y - distance - height, under: element.y + distance });
+    const y = edgeLabelYs(chart).get(dot) ?? element.y;
+    const top = labelTop(chart, dot.code, { left, width, height, over: y - distance - height, under: y + distance });
     ctx.fillStyle = BACKGROUND;
     ctx.strokeStyle = color;
     ctx.lineWidth = 1;
@@ -1461,14 +1632,71 @@ function lineCovered(chart, code, { left, top, width, height }) {
   let covered = 0;
   for (const [index, point] of points.slice(1).entries()) {
     const previous = points[index];
-    if (point.yearIndex !== previous.yearIndex + 1) continue;
+    if (!isJoined(previous, point)) continue;
+    const [previousY, pointY] = lineYs(previous, point);
     for (let step = 0; step <= POINTS_PER_YEAR; step++) {
       const x = previous.x + ((point.x - previous.x) * step) / POINTS_PER_YEAR;
-      const y = previous.lineY + ((point.lineY - previous.lineY) * step) / POINTS_PER_YEAR;
+      const y = previousY + ((pointY - previousY) * step) / POINTS_PER_YEAR;
       if (x >= left && x <= left + width && y >= top && y <= top + height) covered += 1;
     }
   }
   return covered;
+}
+
+// A Chart.js plugin drawing the expected line, the grid lines, and the line under the
+// section for too few deaths, across the plot.
+const axisLines = {
+  id: "axisLines",
+  beforeDatasetsDraw(chart) {
+    const { ctx, chartArea, scales } = chart;
+    const section = chart.$tooFewSection;
+    // In the middle of a pixel, so they're sharp.
+    const breakY = section ? Math.round(scales.y.getPixelForValue(section.bottom)) + 0.5 : null;
+    ctx.save();
+    // From the first year, as the countries' lines are, to the last.
+    const referenceLinesLeft = scales.x.getPixelForValue(0);
+    if (breakY !== null) drawReferenceLine(ctx, referenceLinesLeft, chartArea.right, breakY, TOO_FEW_SECTION_LINE_COLOR);
+    const expectedY = Math.round(scales.y.getPixelForValue(0)) + 0.5;
+    drawReferenceLine(ctx, referenceLinesLeft, chartArea.right, expectedY, EXPECTED_LINE_COLOR);
+    // The grid lines, from the same place.
+    ctx.strokeStyle = GRID_COLOR;
+    ctx.lineWidth = 1;
+    ctx.lineCap = "butt";
+    ctx.setLineDash(GRID_DASH);
+    ctx.beginPath();
+    for (const { value } of scales.y.ticks) {
+      if (value === 0) continue;
+      const gridY = Math.round(scales.y.getPixelForValue(value)) + 0.5;
+      ctx.moveTo(referenceLinesLeft, gridY);
+      ctx.lineTo(chartArea.right, gridY);
+    }
+    ctx.stroke();
+    ctx.restore();
+  },
+};
+
+// A line across, from left to right, in big round dots (see REFERENCE_LINE_DOT_SIZE).
+function drawReferenceLine(ctx, left, right, y, color) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = REFERENCE_LINE_DOT_SIZE;
+  ctx.lineCap = "round";
+  // Zero-length dashes, with round ends, are dots.
+  ctx.setLineDash([0, REFERENCE_LINE_DOT_SPACING]);
+  ctx.beginPath();
+  ctx.moveTo(left, y);
+  ctx.lineTo(right, y);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Adds to the path two slashes around x and y, "=" leaning: the way charts mark a break in
+// their scale.
+function drawAxisBreak(ctx, x, y) {
+  for (const slashY of [y - SCALE_BREAK_GAP / 2, y + SCALE_BREAK_GAP / 2]) {
+    ctx.moveTo(x - SCALE_BREAK_SLASH_WIDTH / 2, slashY + SCALE_BREAK_SLASH_LEAN / 2);
+    ctx.lineTo(x + SCALE_BREAK_SLASH_WIDTH / 2, slashY - SCALE_BREAK_SLASH_LEAN / 2);
+  }
 }
 
 // A Chart.js plugin joining each country's dots in back-to-back years,
@@ -1734,15 +1962,49 @@ function countryPoints(chart, code) {
   return points.sort((a, b) => a.yearIndex - b.yearIndex);
 }
 
+// Whether a country's line joins one of its points (see countryPoints) to the next: only
+// in back-to-back years.
+function isJoined(before, point) {
+  return before !== undefined && before.yearIndex === point.yearIndex - 1;
+}
+
+function isToOrInSection(before, point) {
+  return before.dot.isInTooFewSection || point.dot.isInTooFewSection;
+}
+
+// How high a country's line is, in pixels, at one of its points and at the next: where a
+// dot past the edge would really be, off the plot, except to and from the section for too few
+// deaths, which it goes to straight from the dot, as drawn.
+function lineYs(before, point) {
+  return isToOrInSection(before, point) ? [before.y, point.y] : [before.lineY, point.lineY];
+}
+
 // Strokes a line through a country's points (see countryPoints), joining only those in
 // back-to-back years. To one past the plot's edge, it runs off the plot, fading out, so it
-// looks like it goes on rather than stops.
-function strokeYearByYear({ ctx, width, chartArea }, points, color) {
+// looks like it goes on rather than stops. Between the section for too few deaths and the
+// plot, while the plot's cut off, it fades out the same way, and as fast, on both sides of the
+// break, down into the line under the section and up off the plot; zoomed out, with nothing
+// cut off, it's as it is anywhere else, as it is along the section, and while zooming, in
+// between (see $breakFading).
+function strokeYearByYear(chart, points, color) {
+  const { ctx } = chart;
+  const plotArea = multiplesArea(chart);
   const inPlot = new Path2D();
   const offPlot = new Path2D();
+  const unclipped = new Path2D();
+  const acrossBreak = [];
   for (const [index, point] of points.entries()) {
     const before = points[index - 1];
-    if (!before || before.yearIndex !== point.yearIndex - 1) {
+    if (!isJoined(before, point)) {
+      inPlot.moveTo(point.x, point.lineY);
+    } else if (isToOrInSection(before, point)) {
+      const isAlongSection = before.dot.isInTooFewSection && point.dot.isInTooFewSection;
+      if (isAlongSection || chart.$breakFading === 0) {
+        unclipped.moveTo(before.x, before.y);
+        unclipped.lineTo(point.x, point.y);
+      } else {
+        acrossBreak.push(before.dot.isInTooFewSection ? [before, point] : [point, before]);
+      }
       inPlot.moveTo(point.x, point.lineY);
     } else if (before.dot.isPastEdge || point.dot.isPastEdge) {
       offPlot.moveTo(before.x, before.lineY);
@@ -1753,26 +2015,88 @@ function strokeYearByYear({ ctx, width, chartArea }, points, color) {
     }
   }
   ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, chartArea.top, width, chartArea.height);
-  ctx.clip();
+  clipTo(ctx, chart, plotArea.top, plotArea.bottom);
   ctx.strokeStyle = color;
   ctx.stroke(inPlot);
-  ctx.strokeStyle = fadingAtEdges(ctx, chartArea, color);
+  ctx.strokeStyle = fadingAtEdges(ctx, plotArea, color);
   ctx.stroke(offPlot);
   ctx.restore();
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.stroke(unclipped);
+  ctx.restore();
+  if (acrossBreak.length === 0) return;
+  const breakY = chart.scales.y.getPixelForValue(chart.$tooFewSection.bottom);
+  // How much is left of it at the break: none zoomed in, all of it zoomed out.
+  const leftAtBreak = 1 - chart.$breakFading;
+  const goneY = breakY - BREAK_CLEARANCE;
+  for (const [inSection, other] of acrossBreak) {
+    // Over as far as the section's dot is from where it's gone, so it's whole at the dot.
+    const fade = Math.min(EDGE_FADE, goneY - inSection.y);
+    const stops = [
+      ...fadeStops(goneY - fade, goneY, 1, leftAtBreak),
+      // One past the edge is in the break itself, so there's no plot side to it.
+      ...(other.dot.isPastEdge ? [] : fadeStops(plotArea.top, plotArea.top + fade, leftAtBreak, 1)),
+    ];
+    ctx.save();
+    ctx.strokeStyle = verticalGradient(ctx, inSection.y, other.y, color, stops);
+    ctx.beginPath();
+    ctx.moveTo(inSection.x, inSection.y);
+    ctx.lineTo(other.x, other.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// A color, "#rrggbb" or "#rrggbbaa", at a fraction of its opacity.
+function withOpacity(color, fraction) {
+  const hex = color.trim();
+  const opacity = hex.length === 9 ? parseInt(hex.slice(7), 16) / 255 : 1;
+  const alpha = Math.round(opacity * fraction * 255).toString(16).padStart(2, "0");
+  return `${hex.slice(0, 7)}${alpha}`;
+}
+
+function clipTo(ctx, chart, top, bottom) {
+  ctx.beginPath();
+  ctx.rect(0, top, chart.width, bottom - top);
+  ctx.clip();
+}
+
+// Where the multiples are drawn, {top, bottom}, in pixels: the plot, up to just under the line
+// under the section for too few deaths, if it has one (see BREAK_CLEARANCE).
+function multiplesArea({ chartArea, scales, $tooFewSection }) {
+  const top = $tooFewSection ? scales.y.getPixelForValue($tooFewSection.bottom) + BREAK_CLEARANCE : chartArea.top;
+  return { top, bottom: chartArea.bottom };
 }
 
 // A color, "#rrggbb" or "#rrggbbaa", fading out toward the plot's top and bottom.
 function fadingAtEdges(ctx, { top, bottom }, color) {
-  const transparent = `${color.trim().slice(0, 7)}00`;
-  const fadePart = EDGE_FADE / (bottom - top);
+  return verticalGradient(ctx, top, bottom, color, [...fadeStops(top, top + EDGE_FADE, 0, 1), ...fadeStops(bottom - EDGE_FADE, bottom, 1, 0)]);
+}
+
+// A gradient from top to bottom through stops, [y, opacity], in order, of a color.
+function verticalGradient(ctx, top, bottom, color, stops) {
+  // Flat, as a line across the break is while the dots rise from the line, it has nothing
+  // to fade along.
+  if (bottom === top) return color;
   const gradient = ctx.createLinearGradient(0, top, 0, bottom);
-  gradient.addColorStop(0, transparent);
-  gradient.addColorStop(fadePart, color.trim());
-  gradient.addColorStop(1 - fadePart, color.trim());
-  gradient.addColorStop(1, transparent);
+  for (const [stopY, opacity] of stops) {
+    const offset = (stopY - top) / (bottom - top);
+    gradient.addColorStop(Math.min(1, Math.max(0, offset)), withOpacity(color, opacity));
+  }
   return gradient;
+}
+
+// The stops, [y, opacity], for a fade from one opacity at fromY to another at toY: eased in
+// and out, so it doesn't start or end with a visible edge.
+function fadeStops(fromY, toY, fromOpacity, toOpacity) {
+  const stops = [];
+  for (let step = 0; step <= FADE_STEPS; step++) {
+    const part = step / FADE_STEPS;
+    const eased = part * part * (3 - 2 * part);
+    stops.push([fromY + (toY - fromY) * part, fromOpacity + (toOpacity - fromOpacity) * eased]);
+  }
+  return stops;
 }
 
 // A move of the pointer: where it is in the element it's over, and in the window.
@@ -1853,12 +2177,12 @@ function distanceToCountry(chart, code, x, y) {
   for (const [index, point] of points.entries()) {
     nearest = Math.min(nearest, Math.hypot(x - point.x, y - point.y));
     const before = points[index - 1];
-    // Joined only between back-to-back years.
-    if (!before || before.yearIndex !== point.yearIndex - 1) continue;
+    if (!isJoined(before, point)) continue;
     // From one year past the edge to another, along the edge, so the pointer can follow it.
     const isAlongEdge = before.dot.isPastEdge && point.dot.isPastEdge && before.y === point.y;
-    const start = { x: before.x, y: isAlongEdge ? before.y : before.lineY };
-    const end = { x: point.x, y: isAlongEdge ? point.y : point.lineY };
+    const [beforeY, pointY] = isAlongEdge ? [before.y, point.y] : lineYs(before, point);
+    const start = { x: before.x, y: beforeY };
+    const end = { x: point.x, y: pointY };
     nearest = Math.min(nearest, distanceToSegment(x, y, start, end));
   }
   return nearest;
