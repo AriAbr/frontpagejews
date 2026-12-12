@@ -244,9 +244,9 @@ function multipleOf(steps) {
   return steps >= 0 ? steps + 1 : 1 / (1 - steps);
 }
 
-// The countries with a color, by code, with their colors, once the visitor's changed them,
-// so they're kept when another choice changes.
-let pickedColors = null;
+// The picked countries' colors, by code, so each keeps its own when another choice changes
+// (see pickedCountryColors).
+let pickedColors = new Map();
 // Until then, the colors the countries started with last time, so one that starts with a
 // color again keeps its own when another choice changes.
 let startingColors = new Map();
@@ -265,7 +265,10 @@ let previousPicture = null;
 const MOVE_MS = 500;
 
 // years: from measuresByYear in chart-data.js, the last of them the last 12 months.
-export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focus }) {
+// pickedCountries: the codes of the countries the visitor's given a color, besides the focus,
+// or null until they have, to start with the chart's own (see highlightedColors).
+// pickCountries: called with them whenever the visitor changes them.
+export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focus, pickedCountries, pickCountries }) {
   const canvas = document.getElementById("gaps-dots-chart");
   Chart.getChart(canvas)?.destroy();
   let hoveredCode = null;
@@ -310,8 +313,14 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   const bigEnoughInAnyYear = new Set(years.flatMap(year => year.measures.filter(passesCutoff)).map(country => country.code));
   const dots = allDots.filter(dot => bigEnoughInAnyYear.has(dot.code));
   const inChart = new Set(dots.map(dot => dot.code));
-  const pinned = pickedColors ? new Map([...pickedColors].filter(([code]) => inChart.has(code))) : highlightedColors(dots, focus, startingColors);
-  if (!pickedColors) startingColors = pinned;
+  let pinned;
+  if (pickedCountries === null) {
+    pinned = highlightedColors(dots, focus, startingColors);
+    startingColors = pinned;
+  } else {
+    pickedColors = pickedCountryColors(pickedCountries, pickedColors);
+    pinned = new Map([...pickedColors].filter(([code]) => inChart.has(code)));
+  }
   if (inChart.has(focus.code)) pinned.set(focus.code, COLORS.focus);
 
   for (const countryDots of Map.groupBy(dots, dot => dot.code).values()) {
@@ -998,6 +1007,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
       pinned.set(code, PIN_COLORS.find(color => !used.has(color)));
     }
     pickedColors = new Map(pinned);
+    pickCountries([...pinned.keys()].filter(pinnedCode => pinnedCode !== focus.code));
     placeDots(dots, shownEdge, pinned, sectionHeight);
     showPinned();
     showCursor();
@@ -1141,6 +1151,18 @@ function highlightedColors(dots, focus, colorsBefore) {
   const keptColors = new Set(mostCovered.map(code => colorsBefore.get(code)));
   const freeColors = OTHER_HIGHLIGHT_COLORS.filter(color => !keptColors.has(color));
   for (const code of mostCovered) colors.set(code, colorsBefore.get(code) ?? freeColors.shift());
+  return colors;
+}
+
+// The picked countries' colors, by code, in the order they were picked: the last MAX_PICKED,
+// as picking one more lets the first go. Each keeps the color it had before, if any, and the
+// rest get the first ones free.
+function pickedCountryColors(pickedCountries, colorsBefore) {
+  const picked = pickedCountries.slice(-MAX_PICKED);
+  const keptColors = new Map(picked.filter(code => colorsBefore.has(code)).map(code => [code, colorsBefore.get(code)]));
+  const freeColors = OTHER_HIGHLIGHT_COLORS.filter(color => ![...keptColors.values()].includes(color));
+  const colors = new Map();
+  for (const code of picked) colors.set(code, keptColors.get(code) ?? freeColors.shift());
   return colors;
 }
 
