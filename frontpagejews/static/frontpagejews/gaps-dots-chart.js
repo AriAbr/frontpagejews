@@ -1937,13 +1937,13 @@ function highlightedColors(dots, focus, colorsBefore) {
   const colors = new Map();
   if (inChart.has(focus.code)) colors.set(focus.code, COLORS.focus);
   const totalCoverage = new Map();
-  // Each country's own coverage: in the years it's combined, it shares a dot, so those
-  // don't count.
+  // Each line's coverage. In the years countries are combined, their shared dot's coverage
+  // counts for each of them, so those years don't leave them out.
   for (const dot of dots) {
-    const isOnSeveralLines = dot.lineCodes.length > 1;
-    if (isOnSeveralLines) continue;
-    if (colors.has(dot.code)) continue;
-    totalCoverage.set(dot.code, (totalCoverage.get(dot.code) ?? 0) + dot.mentionsPercentage);
+    for (const line of dot.lineCodes) {
+      if (colors.has(line)) continue;
+      totalCoverage.set(line, (totalCoverage.get(line) ?? 0) + dot.mentionsPercentage);
+    }
   }
   const mostCoveredFirst = [...totalCoverage.keys()].sort((a, b) => totalCoverage.get(b) - totalCoverage.get(a));
   const mostCovered = mostCoveredFirst.slice(0, STARTING_COLORS - colors.size);
