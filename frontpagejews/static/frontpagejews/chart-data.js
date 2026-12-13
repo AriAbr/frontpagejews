@@ -81,15 +81,19 @@ export function measuresByYear(data, selectedOutlets, benchmark, lastMonthsName)
     for (const measure of measures) {
       const members = membersOf(measure.code);
       if (members.length === 1) continue;
+      const group = groups.find(someGroup => combinedCode(someGroup.members) === measure.code);
       measure.members = members;
       measure.memberNamesInSentence = members.map(code => countryNameInSentence(data, code));
+      measure.sharedPercentageByCountry = group.sharedPercentageByCountry;
     }
     years.push({ year: period.year ?? lastMonthsName, measures, compositeParts });
   }
   return years;
 }
 
-// The countries to combine in a period, as [{ members: ["RUS", "UKR"] }, ...].
+// The countries to combine in a period, each group with how much of each member's
+// coverage mentions another member:
+// [{ members: ["RUS", "UKR"], sharedPercentageByCountry: { RUS: 0.77, UKR: 0.88 } }].
 // Two countries are combined when, over the selected outlets together, most of
 // each one's coverage mentions the other. If Russia goes with Ukraine and
 // Ukraine with Belarus, all three are one group.
@@ -107,8 +111,30 @@ function combinedGroups(period, selectedOutlets) {
     if (isMostOfCountryCoverage && isMostOfOtherCountryCoverage) addPair(groups, country, otherCountry);
   }
 
-  for (const groupCodes of groups) groupCodes.sort();
-  return groups.map(groupCodes => ({ members: groupCodes }));
+  const groupsWithPercentages = [];
+  for (const groupCodes of groups) {
+    groupCodes.sort();
+    const sharedPercentageByCountry = sharedPercentagesOf(groupCodes, mentionsByCountry, sharedMentionsByCountrySet);
+    groupsWithPercentages.push({ members: groupCodes, sharedPercentageByCountry });
+  }
+  return groupsWithPercentages;
+}
+
+// How much of each member's coverage mentions another member, for the panel:
+// { RUS: 0.77, UKR: 0.88 }.
+function sharedPercentagesOf(members, mentionsByCountry, sharedMentionsByCountrySet) {
+  const percentageByCountry = {};
+  for (const country of members) {
+    let mentionsWithAnotherMember = 0;
+    for (const [countrySetKey, sharedCount] of Object.entries(sharedMentionsByCountrySet)) {
+      const countryCodes = countrySetKey.split(",");
+      const otherMembers = countryCodes.filter(code => code !== country && members.includes(code));
+      const isWithAnotherMember = countryCodes.includes(country) && otherMembers.length > 0;
+      if (isWithAnotherMember) mentionsWithAnotherMember += sharedCount;
+    }
+    percentageByCountry[country] = mentionsWithAnotherMember / mentionsByCountry[country];
+  }
+  return percentageByCountry;
 }
 
 // Each outlet's counts added up over some outlets:

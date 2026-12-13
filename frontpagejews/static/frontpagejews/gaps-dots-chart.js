@@ -113,6 +113,10 @@ const COLORED_LINE_WIDTH = 1.5;
 // side by side, touching, this wide and so this far apart, as on a transit map, with a dark
 // edge this wide around them, so they read as one, and the lines under them don't run through.
 const SHARED_LINE_WIDTH = 2.5;
+// In the panel's picture of two combined countries' coverage overlapping (see
+// overlapPicture): the bigger circle's radius, and the circles' outline.
+const OVERLAP_PICTURE_RADIUS = 8;
+const OVERLAP_PICTURE_STROKE = 1.25;
 const SHARED_LINE_EDGE = 1.5;
 // Without a color, two gray lines, a hair apart, like a double rail.
 const GRAY_SHARED_SPACING = 2;
@@ -317,6 +321,9 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
         // The combined countries, or null for a single country.
         members: country.members ?? null,
         memberNamesInSentence: country.memberNamesInSentence ?? null,
+        // How much of each combined country's coverage mentions another of them:
+        // { RUS: 0.77, UKR: 0.88 }, or null for a single country.
+        sharedPercentageByCountry: country.sharedPercentageByCountry ?? null,
         name: country.name,
         nameInSentence: country.nameInSentence,
         year: year.year,
@@ -965,9 +972,163 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     }
     // These are new ones, but the zoom button, so a focused one passes its focus on.
     const focusedIndex = [...panel.querySelectorAll("button")].indexOf(document.activeElement);
-    panel.replaceChildren(calculationToggle(), zoomButton, ...stepButtons(panelDot));
+    const toggles = document.createElement("div");
+    toggles.className = "panel-toggles";
+    toggles.append(calculationToggle());
+    // If the chart has countries combined, why. Beside the toggle where there's room, and
+    // on a phone on a line of its own under it.
+    const membersByCombinedCode = combinedGroupsOnChart();
+    if (Object.keys(membersByCombinedCode).length > 0) {
+      const combinedReason = document.createElement("div");
+      combinedReason.className = "combined-reason";
+      if (panelDot.members) {
+        // For combined countries' own dot, that year's figures, and for two, a picture of them.
+        if (panelDot.members.length === 2) combinedReason.append(overlapPicture(panelDot));
+        combinedReason.append(combinedNote(panelDot));
+      } else {
+        // For any other dot, the rule, so the line isn't empty and the page doesn't move
+        // when the panel goes to combined countries' dot.
+        combinedReason.append(combinedRuleNote(membersByCombinedCode));
+      }
+      toggles.append(combinedReason);
+    }
+    panel.replaceChildren(toggles, zoomButton, ...stepButtons(panelDot));
     if (isCalculationOpen) addCalculation(panelDot);
     panel.querySelectorAll("button")[focusedIndex]?.focus({ preventScroll: true });
+  }
+
+  // The groups of countries combined in any year on the chart, each once, by their
+  // combined code: { "RUS+UKR": ["RUS", "UKR"] }. In the order to list them, where a long
+  // list is cut off: those with a picked country first, then the most recent.
+  function combinedGroupsOnChart() {
+    const combinedDots = dots.filter(dot => dot.members);
+    const latestYearIndexByCode = {};
+    for (const dot of combinedDots) {
+      const latestSoFar = latestYearIndexByCode[dot.code] ?? -1;
+      latestYearIndexByCode[dot.code] = Math.max(latestSoFar, dot.yearIndex);
+    }
+    const isPicked = code => membersOf(code).some(member => colorOf(member));
+    const combinedCodes = Object.keys(latestYearIndexByCode);
+    combinedCodes.sort((code, otherCode) => {
+      if (isPicked(code) !== isPicked(otherCode)) return isPicked(code) ? -1 : 1;
+      return latestYearIndexByCode[otherCode] - latestYearIndexByCode[code];
+    });
+
+    const membersByCombinedCode = {};
+    for (const combinedCode of combinedCodes) {
+      membersByCombinedCode[combinedCode] = membersOf(combinedCode);
+    }
+    return membersByCombinedCode;
+  }
+
+  // Why a dot's countries are combined: "Combined, as most of each one's coverage mentions
+  // the other: Russia 77%, Ukraine 88%". The whole note is its title too, for where it's cut off.
+  function combinedNote(dot) {
+    const note = document.createElement("p");
+    note.className = "combined-note";
+    const others = dot.members.length === 2 ? "the other" : "the others";
+    note.append(`Combined, as most of each one's coverage mentions ${others}: `);
+    for (const [index, code] of dot.members.entries()) {
+      if (index > 0) note.append(", ");
+      const percentage = percent(dot.sharedPercentageByCountry[code]);
+      note.append(nameInColor(code), ` ${percentage}`);
+    }
+    note.title = note.textContent;
+    return note;
+  }
+
+  // When countries are combined, for the panel of a dot that isn't: "Russia and Ukraine
+  // are shown as one since 2022, as most of each one's coverage mentions the other." With
+  // more than one group, the reason first, so it isn't what's cut off on a phone: "Shown as
+  // one where most of each one's coverage mentions the other: Russia and Ukraine since 2022;
+  // Sudan and Somalia in 2017".
+  function combinedRuleNote(membersByCombinedCode) {
+    const note = document.createElement("p");
+    note.className = "combined-note";
+    const combinedCodes = Object.keys(membersByCombinedCode);
+    const isAllPairs = Object.values(membersByCombinedCode).every(members => members.length === 2);
+    const others = isAllPairs ? "the other" : "the others";
+
+    if (combinedCodes.length === 1) {
+      const [combinedCode] = combinedCodes;
+      note.append(...namesInColor(membersByCombinedCode[combinedCode]));
+      const years = yearsCombined(combinedCode);
+      note.append(` are shown as one ${years}, as most of each one's coverage mentions ${others}.`);
+    } else {
+      note.append(`Shown as one where most of each one's coverage mentions ${others}: `);
+      for (const [groupIndex, combinedCode] of combinedCodes.entries()) {
+        if (groupIndex > 0) note.append("; ");
+        note.append(...namesInColor(membersByCombinedCode[combinedCode]));
+        note.append(` ${yearsCombined(combinedCode)}`);
+      }
+    }
+    note.title = note.textContent;
+    return note;
+  }
+
+  // Countries' names, each in its color, as they go in a sentence: Russia, Ukraine and Belarus.
+  function namesInColor(codes) {
+    const parts = [];
+    for (const [index, code] of codes.entries()) {
+      const isLast = index === codes.length - 1;
+      if (index > 0) parts.push(isLast ? " and " : ", ");
+      parts.push(nameInColor(code));
+    }
+    return parts;
+  }
+
+  // When countries are combined, with years in a row together: "since 2022" when that's up
+  // to the last 12 months, "in 2019–2021", or "in 2016 and since 2022".
+  function yearsCombined(combinedCode) {
+    const combinedDots = dots.filter(dot => dot.code === combinedCode);
+    combinedDots.sort((dot, otherDot) => dot.yearIndex - otherDot.yearIndex);
+    const ranges = [];
+    for (const dot of combinedDots) {
+      const lastRange = ranges.at(-1);
+      const isNextYear = lastRange && lastRange.last.yearIndex === dot.yearIndex - 1;
+      if (isNextYear) {
+        lastRange.last = dot;
+      } else {
+        ranges.push({ first: dot, last: dot });
+      }
+    }
+    const rangeLabels = [];
+    for (const { first, last } of ranges) {
+      if (first === last && first.isLastMonths) {
+        rangeLabels.push("in the last 12 months");
+      } else if (first === last) {
+        rangeLabels.push(`in ${first.year}`);
+      } else if (last.isLastMonths) {
+        rangeLabels.push(`since ${first.year}`);
+      } else {
+        rangeLabels.push(`in ${first.year}–${last.year}`);
+      }
+    }
+    return listInSentence(rangeLabels);
+  }
+
+  // A list as it goes in a sentence: "a", "a and b", "a, b and c".
+  function listInSentence(items) {
+    if (items.length === 1) return items[0];
+    return `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+  }
+
+  // A country's name in its color, or the text color without one.
+  function nameInColor(code) {
+    const name = document.createElement("strong");
+    name.className = "country-in-color";
+    name.style.setProperty("--country-color", colorOf(code) ?? FOREGROUND);
+    name.textContent = names[code] ?? code;
+    return name;
+  }
+
+  // Two combined countries' coverage as two circles, each as big as its coverage,
+  // overlapping as much as their articles mention both.
+  function overlapPicture(dot) {
+    const [country, otherCountry] = dot.members;
+    const colors = [colorOf(country) ?? FOREGROUND, colorOf(otherCountry) ?? FOREGROUND];
+    const percentages = [dot.sharedPercentageByCountry[country], dot.sharedPercentageByCountry[otherCountry]];
+    return overlappingCircles(colors, percentages);
   }
 
   function calculationToggle() {
@@ -1507,6 +1668,70 @@ function startJoined(dot, { positions }) {
     dot.lineShifts[code] = starts[index].y - starts[0].y;
   }
   dot.lineShiftLeft = 1;
+}
+
+// Two circles, overlapping as two countries' coverage does. percentages: how much of each
+// one's coverage mentions the other, in the order of colors.
+//
+// Say the articles mentioning both are one unit of area. A country 50% of whose coverage
+// mentions the other has two units of coverage in all, so that's its circle's area.
+function overlappingCircles(colors, percentages) {
+  const radii = [];
+  for (const percentage of percentages) {
+    const area = 1 / percentage;
+    radii.push(Math.sqrt(area / Math.PI));
+  }
+  const distanceApart = distanceForOverlap(radii[0], radii[1], 1);
+
+  // Scaled so the bigger circle is OVERLAP_PICTURE_RADIUS.
+  const scale = OVERLAP_PICTURE_RADIUS / Math.max(...radii);
+  const leftRadius = radii[0] * scale;
+  const rightRadius = radii[1] * scale;
+  const stroke = OVERLAP_PICTURE_STROKE;
+  const leftX = leftRadius + stroke;
+  const rightX = leftX + distanceApart * scale;
+  const width = Math.max(leftX + leftRadius, rightX + rightRadius) + stroke;
+  const height = 2 * OVERLAP_PICTURE_RADIUS + 2 * stroke;
+
+  const picture = svgElement("svg", { class: "overlap-picture", width, height, "aria-hidden": "true" });
+  const circles = [
+    { x: leftX, radius: leftRadius, color: colors[0] },
+    { x: rightX, radius: rightRadius, color: colors[1] },
+  ];
+  for (const { x, radius, color } of circles) {
+    picture.append(svgElement("circle", { cx: x, cy: height / 2, r: radius, fill: color, "fill-opacity": 0.35, stroke: color, "stroke-width": stroke }));
+  }
+  return picture;
+}
+
+// How far apart two circles' centers must be to overlap by an area. Found by halving the
+// range it must be in again and again: the further apart, the less they overlap.
+function distanceForOverlap(radius, otherRadius, overlap) {
+  // One inside the other, all of the smaller one overlapping.
+  let nearest = Math.abs(radius - otherRadius);
+  // Just touching, not overlapping at all.
+  let furthest = radius + otherRadius;
+  for (let step = 0; step < 40; step++) {
+    const middle = (nearest + furthest) / 2;
+    if (overlapArea(radius, otherRadius, middle) > overlap) {
+      nearest = middle;
+    } else {
+      furthest = middle;
+    }
+  }
+  return (nearest + furthest) / 2;
+}
+
+// The area two circles share, with their centers a distance apart. The usual formula for
+// the lens two circles make: each circle's slice of it, less the triangles under them.
+function overlapArea(radius, otherRadius, distance) {
+  if (distance >= radius + otherRadius) return 0;
+  if (distance <= Math.abs(radius - otherRadius)) return Math.PI * Math.min(radius, otherRadius) ** 2;
+  const angle = (ownRadius, theOtherRadius) => Math.acos((distance ** 2 + ownRadius ** 2 - theOtherRadius ** 2) / (2 * distance * ownRadius));
+  const slices = radius ** 2 * angle(radius, otherRadius) + otherRadius ** 2 * angle(otherRadius, radius);
+  const sides = [-distance + radius + otherRadius, distance + radius - otherRadius, distance - radius + otherRadius, distance + radius + otherRadius];
+  const triangles = Math.sqrt(sides[0] * sides[1] * sides[2] * sides[3]) / 2;
+  return slices - triangles;
 }
 
 // A dot's country and year, to find it again in the next drawing.
