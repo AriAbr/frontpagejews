@@ -736,7 +736,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   // In a moment, in case the pointer's on its way from the chart to the panel, or back.
   function letGoSoon() {
     clearTimeout(letGoTimer);
-    letGoTimer = setTimeout(() => setHovered(null), LET_GO_MS);
+    letGoTimer = setTimeout(letGo, LET_GO_MS);
   }
 
   // Of the button that has the focus too.
@@ -744,8 +744,23 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     clearTimeout(settleTimer);
     clearTimeout(letGoTimer);
     isLetGoByEscape = true;
-    setHovered(null);
+    letGo();
     if (card.contains(document.activeElement)) document.activeElement.blur();
+  }
+
+  // Nothing's hovered, and the sentence and the panel, if they're about a country without a
+  // color, white only while it's looked at, go back to Israel's latest, as on the page's first
+  // drawing.
+  function letGo() {
+    setHovered(null);
+    if (!panelDot || pinned.has(panelDot.code)) return;
+    const startingDot = latestDotOf(focus.code) ?? dots.at(-1);
+    if (startingDot === panelDot) return;
+    panelDot = startingDot;
+    keptPanelDot = null;
+    chart.$panelDot = startingDot;
+    drawSentenceAndPanel();
+    chart.update("growHovered");
   }
 
   function distanceToHovered({ x, y }) {
