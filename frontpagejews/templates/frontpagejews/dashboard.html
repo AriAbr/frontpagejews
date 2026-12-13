@@ -30,6 +30,11 @@
     <link rel="apple-touch-icon"
           href="{% static 'frontpagejews/apple-touch-icon.png' %}" />
     <link rel="stylesheet" href="{% static 'frontpagejews/dashboard.css' %}" />
+    {# The data and the scripts, fetched at once. Without these the browser finds each script only once the one that imports it has arrived, and the data only once they've all run. #}
+    <link rel="preload" href="data.json" as="fetch" crossorigin />
+    {% for script in module_scripts %}
+      <link rel="modulepreload" href="{% static script %}" />
+    {% endfor %}
     {% if sentry_dsn %}
       {# Reports the page's errors to Sentry. Before the page's own scripts, so it catches theirs. Where an ad blocker stops it loading, the page runs without it. #}
       <script src="https://browser.sentry-cdn.com/11.4.0/bundle.min.js"

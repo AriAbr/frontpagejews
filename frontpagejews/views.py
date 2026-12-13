@@ -3,6 +3,7 @@ built to static files by `manage.py build_site`."""
 
 import json
 from functools import cache
+from pathlib import Path
 
 from django.conf import settings
 from django.core.serializers.json import DjangoJSONEncoder
@@ -41,6 +42,7 @@ def page_context():
         "subtitle": f"Measuring {focus_name}'s share of the news against real-world data",
         "focus_name": focus_name,
         "claude_prompt": CLAUDE_PROMPT,
+        "module_scripts": module_scripts(),
         "outlets": {slug: outlet.name for slug, outlet in OUTLETS.items()},
         "ga_measurement_id": settings.GA_MEASUREMENT_ID,
         "sentry_dsn": settings.SENTRY_DSN,
@@ -50,6 +52,15 @@ def page_context():
         # styles are light-only.
         "signup_form_url": "https://3ead2a26.sibforms.com/serve/MUIFADPICovsgy7uhFfh8e7bqGT5itGQLqeMjFYPYhC7kjVgsTz2dwvO9YBSIxXIMLkSjM-SBft9bOTgIl2WlebpbdFzMtSw4fcJnjYxQ2CVLVxXmOan-wcFRq15cBzEE2pawXBZf0xSrux7pgJOkbDNUC21x00P4l88e7QzyIYc21LySGD_qtXFuls7l0x89zMnIIPq0TQPvYfdzg==",
     }
+
+
+def module_scripts():
+    """Every script the page loads, by its static path. The page names them all in
+    its head, so the browser fetches them at once rather than finding each one
+    only once the script that imports it has arrived."""
+    folder = Path(__file__).parent / "static" / "frontpagejews"
+    names = sorted(path.name for path in folder.glob("*.js"))
+    return [f"frontpagejews/{name}" for name in names]
 
 
 class Dashboard(TemplateView):
