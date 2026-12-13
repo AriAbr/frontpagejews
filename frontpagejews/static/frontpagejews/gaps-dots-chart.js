@@ -1481,8 +1481,8 @@ function spacedGridValues(scale, gridValues, highest) {
 
 // A Chart.js plugin writing each colored country's name, and the hovered
 // one's, beside its last dot, lined up with each other, on as many lines as it needs to fit in the room kept
-// for it, up to MAX_END_LABEL_LINES, or else as its code ("RUS+UKR+BLR"), in the page's text color, the line's color
-// beside it telling which, after its figure if it's an arrow ("32× Israel");
+// for it, up to MAX_END_LABEL_LINES, or else as its code ("RUS+UKR+BLR"), in its line's color,
+// after its figure if it's an arrow ("32× Israel");
 // names that would run into each other are moved apart, up and down. The hovered one's
 // is bold. Where they are is kept, for hovering them (see dotByEndLabel).
 const endLabels = {
@@ -1520,11 +1520,11 @@ const endLabels = {
       const above = labels[index - 1];
       label.y = Math.max(label.y, above.y + (END_LABEL_SPACING * (above.lines.length + label.lines.length)) / 2);
     }
-    ctx.fillStyle = FOREGROUND;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     for (const label of labels) {
       ctx.font = `${label.dot.code === chart.$hoveredCode ? "600 " : ""}${END_LABEL_FONT_SIZE}px ${Chart.defaults.font.family}`;
+      ctx.fillStyle = chart.$lineColor(label.dot.code) ?? FOREGROUND;
       // Narrowed to fit, for the code of many countries together.
       for (const [index, line] of label.lines.entries()) {
         const lineY = label.y + (index - (label.lines.length - 1) / 2) * END_LABEL_SPACING;
