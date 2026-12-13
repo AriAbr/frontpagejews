@@ -61,10 +61,11 @@ import { distanceFromLine, multipleEquation, multipleLabel } from "./multiples.j
 
 // The coverage or benchmark percentage a country needs in any one year to be in the chart.
 const MIN_PERCENTAGE = 0.02;
-// For the countries other than Israel, in this order: checked with the dataviz palette validator against the
-// page's background, next to Israel's color, for color
-// blindness too.
-const OTHER_HIGHLIGHT_COLORS = ["#00a888", "#9887ef", "#e24d8b", "#0aac23", "#d97706"];
+// For the countries other than Israel, in this order: checked with the dataviz palette validator
+// against the page's background, so every two, Israel's color too, are easy to tell apart, and
+// with color blindness, Israel's and the first three, the most there are to start with. Past
+// those, the names at the lines' ends tell them apart.
+const OTHER_HIGHLIGHT_COLORS = ["#22b8cf", "#eb6263", "#c9a227", "#c77ddf", "#0aac23"];
 // Every color a country can be given, in the order they're handed out.
 const PIN_COLORS = [COLORS.focus, ...OTHER_HIGHLIGHT_COLORS];
 // How many countries can be picked: one for each color but Israel's.
