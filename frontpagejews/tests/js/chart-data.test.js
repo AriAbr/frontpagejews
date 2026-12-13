@@ -129,3 +129,33 @@ describe("countryNameInSentence", () => {
     assert.equal(countryNameInSentence(siteData(), "ISR"), "Israel");
   });
 });
+
+describe("measuresByYear, combining countries", () => {
+  // Russia's 40 articles and Ukraine's 30 share 25, most of each's. China's share none.
+  const together = { bbc: { RUS: 40, UKR: 30, CHN: 30 } };
+  const shared = { bbc: { "RUS,UKR": 25 } };
+  const figures = { population: { RUS: 140, UKR: 40, CHN: 1400 } };
+  const data = siteData([{ mentions_by_outlet: together, shared_mentions_by_outlet: shared, benchmark_figures: figures }]);
+
+  test("combines countries most of each one's coverage mentions the other, counting shared articles once", () => {
+    const [year] = measuresByYear(data, ["bbc"], "population", LAST_MONTHS);
+
+    const combined = year.measures.find(country => country.code === "RUS+UKR");
+    // 40 + 30 - 25 = 45 articles, of 75 mentions in all.
+    assert.equal(combined.mentionsPercentage, 45 / 75);
+    assert.equal(combined.benchmarkFigure, 180);
+    assert.deepEqual(combined.members, ["RUS", "UKR"]);
+    assert.equal(combined.name, "Russia + Ukraine");
+    assert.equal(combined.nameInSentence, "Russia and Ukraine");
+    assert.deepEqual(year.measures.map(country => country.code).sort(), ["CHN", "RUS+UKR"]);
+  });
+
+  test("leaves countries apart when only one's coverage mostly mentions the other", () => {
+    // 25 of Russia's 60 articles mention Ukraine: under half.
+    const lopsided = siteData([{ mentions_by_outlet: { bbc: { RUS: 60, UKR: 30 } }, shared_mentions_by_outlet: shared, benchmark_figures: figures }]);
+
+    const [year] = measuresByYear(lopsided, ["bbc"], "population", LAST_MONTHS);
+
+    assert.deepEqual(year.measures.map(country => country.code).sort(), ["RUS", "UKR"]);
+  });
+});

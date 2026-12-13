@@ -147,6 +147,9 @@ a { color: inherit; }
 #countries-toggle { min-height: calc(1.5em + 8px); }
 .picked-names { display: flex; flex-wrap: wrap; column-gap: 14px; height: 1.5em; line-height: 1.5; overflow: hidden; }
 .picked-name { white-space: nowrap; }
+/* Countries combined: their dots overlapping, as a pair. */
+.picked-name .dot:has(+ .dot) { margin-right: -3px; }
+.picked-name .dot + .dot { box-shadow: 0 0 0 1.5px var(--bg); }
 .more-count { color: var(--muted); }
 #gaps-dots-countries { position: absolute; z-index: 10; left: 0; right: 0; box-sizing: border-box; margin-top: 2px; padding: 12px 14px;
                        background: var(--bg); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.15); }
@@ -347,6 +350,9 @@ h2 { font-size: 1.1rem; margin: 40px 0 4px; }
    their own, so all the text after them starts at the same place, the result's and the
    note's too. */
 #gaps-dots-panel .swatch { display: inline-block; width: 13px; border-top: 2px solid; margin-right: 5px; vertical-align: 0.3em; }
+/* For countries combined: one swatch each, touching, as their lines are. */
+#gaps-dots-panel .swatch-stack { display: inline-flex; flex-direction: column; margin-right: 5px; vertical-align: 0.37em; }
+#gaps-dots-panel .swatch-stack .swatch { margin-right: 0; vertical-align: 0; }
 /* Too short for a dashed border, which the browser may draw as one dash. */
 #gaps-dots-panel .swatch.dashed { height: 2px; border-top-width: 0; background: linear-gradient(90deg, currentColor 5px, transparent 5px 8px, currentColor 8px); }
 #gaps-dots-panel :is(.gap-equation .rule ~ .label, .rounding-note) { padding-left: 18px; }
@@ -444,7 +450,7 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border
 #gaps-dots-sentence p { grid-area: 1 / 1; margin: 0; text-wrap: pretty; }
 #gaps-dots-sentence .room { visibility: hidden; }
 #gaps-dots-sentence strong { font-weight: 600; color: var(--fg); }
-#gaps-dots-sentence .name { color: color-mix(in srgb, var(--country-color) 75%, var(--fg)); }
+#gaps-dots-sentence :is(.name, .member-name) { color: color-mix(in srgb, var(--country-color) 75%, var(--fg)); }
 #gaps-dots-card > .scatter-row { padding: 12px 12px 0; }
 #gaps-dots-panel { padding: 4px 24px 16px; }
 :is(#gaps-dots-panel, #gaps-dots-countries) h3 { margin-block: 0; font-size: 0.8rem; font-weight: 400; line-height: 1.6; color: var(--muted); }

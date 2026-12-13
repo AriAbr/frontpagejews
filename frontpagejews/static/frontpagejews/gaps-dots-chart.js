@@ -58,6 +58,7 @@ import { BENCHMARK_DISPLAY_SETTINGS } from "./benchmark-display-settings.js";
 import { drawingSignal, untilNextDrawing } from "./drawing.js";
 import { LAST_MONTHS, capitalize, percent } from "./formats.js";
 import { distanceFromLine, multipleEquation, multipleLabel } from "./multiples.js";
+import { membersOf } from "./chart-data.js";
 
 // The coverage or benchmark percentage a country needs in any one year to be in the chart.
 const MIN_PERCENTAGE = 0.02;
@@ -108,6 +109,13 @@ const ZOOM_MS = 500;
 const GRAY_LINE_COLOR = "#a8a29e59";
 const GRAY_LINE_WIDTH = 0.7;
 const COLORED_LINE_WIDTH = 1.5;
+// Where countries combined run together, from one of their dots to the next, their lines run
+// side by side, touching, this wide and so this far apart, as on a transit map, with a dark
+// edge this wide around them, so they read as one, and the lines under them don't run through.
+const SHARED_LINE_WIDTH = 2.5;
+const SHARED_LINE_EDGE = 1.5;
+// Without a color, two gray lines, a hair apart, like a double rail.
+const GRAY_SHARED_SPACING = 2;
 // How far from the plot's edge a line running off it starts to fade, in pixels: about as far
 // as there's room for over the break, under the section for too few deaths, so it fades
 // the same everywhere.
@@ -273,6 +281,10 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   const canvas = document.getElementById("gaps-dots-chart");
   Chart.getChart(canvas)?.destroy();
   let hoveredCode = null;
+  // The country whose line the pointer is following, which the panel's year buttons follow
+  // too. Usually that's just the hovered dot's country. A combined dot is on several lines,
+  // one for each of its countries, and this says which of them is being followed.
+  let followedLine = null;
   // Whether the pointer's last move was really one: the browser also sends them when
   // the page scrolls under a still pointer.
   let hasPointerMoved = false;
@@ -299,7 +311,13 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
         isInTooFewSection,
         yearIndex,
         code: country.code,
-        name: names[country.code] ?? country.code,
+        // The countries whose lines go through the dot: just its own country, or each of
+        // the combined countries ("RUS+UKR" -> ["RUS", "UKR"]), whose lines run side by side.
+        lineCodes: membersOf(country.code),
+        // The combined countries, or null for a single country.
+        members: country.members ?? null,
+        memberNamesInSentence: country.memberNamesInSentence ?? null,
+        name: country.name,
         nameInSentence: country.nameInSentence,
         year: year.year,
         isLastMonths: year.year === LAST_MONTHS,
@@ -310,10 +328,43 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
       });
     }
   }
+  // The countries in the chart: Israel, and those with enough of the coverage or of the
+  // benchmark in some year. A combined dot counts for each of its countries, so their
+  // lines all lead to it.
   const passesCutoff = country => country.code === focus.code || country.benchmarkPercentage >= MIN_PERCENTAGE || country.mentionsPercentage >= MIN_PERCENTAGE;
-  const bigEnoughInAnyYear = new Set(years.flatMap(year => year.measures.filter(passesCutoff)).map(country => country.code));
-  const dots = allDots.filter(dot => bigEnoughInAnyYear.has(dot.code));
-  const inChart = new Set(dots.map(dot => dot.code));
+  const bigEnoughCodes = new Set();
+  for (const year of years) {
+    for (const country of year.measures) {
+      if (!passesCutoff(country)) continue;
+      for (const code of membersOf(country.code)) bigEnoughCodes.add(code);
+    }
+  }
+  const dots = allDots.filter(dot => dot.lineCodes.some(code => bigEnoughCodes.has(code)));
+  // Every country with a line in the chart. Combined countries each keep their own line,
+  // so this has "RUS" and "UKR", never "RUS+UKR".
+  const inChart = new Set(dots.flatMap(dot => dot.lineCodes));
+  const dotsOnLine = code => dots.filter(dot => dot.lineCodes.includes(code));
+
+  // A country and every country it's combined with in any year, followed through: if
+  // Russia is combined with Ukraine one year, and Ukraine with Belarus another, all three.
+  const partnersOf = code => {
+    const partners = new Set(membersOf(code));
+    let isFindingMore = true;
+    while (isFindingMore) {
+      isFindingMore = false;
+      for (const dot of dots) {
+        if (!dot.members) continue;
+        const isPartnersDot = dot.members.some(member => partners.has(member));
+        if (!isPartnersDot) continue;
+        for (const member of dot.members) {
+          if (partners.has(member)) continue;
+          partners.add(member);
+          isFindingMore = true;
+        }
+      }
+    }
+    return partners;
+  };
   let pinned;
   if (pickedCountries === null) {
     pinned = highlightedColors(dots, focus, startingColors);
@@ -323,12 +374,31 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     pinned = new Map([...pickedColors].filter(([code]) => inChart.has(code)));
   }
   if (inChart.has(focus.code)) pinned.set(focus.code, COLORS.focus);
+  // Combined countries get their colors together (see togglePinned): when one has a color,
+  // so do the countries it's combined with, while there are colors left.
+  for (const code of [...pinned.keys()]) {
+    for (const partner of partnersOf(code)) {
+      if (pinned.has(partner)) continue;
+      if (pinned.size > MAX_PICKED) break;
+      const usedColors = new Set(pinned.values());
+      const freeColor = PIN_COLORS.find(color => !usedColors.has(color));
+      if (!freeColor) break;
+      pinned.set(partner, freeColor);
+    }
+  }
 
-  for (const countryDots of Map.groupBy(dots, dot => dot.code).values()) {
+  // Mark each line's last dot, and the lone dots: those with no dot the year before or
+  // after on any of their lines.
+  for (const dot of dots) dot.isAlone = true;
+  for (const code of inChart) {
+    const lineDots = dotsOnLine(code);
     // In order of year, as the dots are.
-    countryDots.at(-1).isLast = true;
-    const yearIndexes = new Set(countryDots.map(dot => dot.yearIndex));
-    for (const dot of countryDots) dot.isAlone = !yearIndexes.has(dot.yearIndex - 1) && !yearIndexes.has(dot.yearIndex + 1);
+    lineDots.at(-1).isLast = true;
+    const yearIndexes = new Set(lineDots.map(dot => dot.yearIndex));
+    for (const dot of lineDots) {
+      const hasNeighbor = yearIndexes.has(dot.yearIndex - 1) || yearIndexes.has(dot.yearIndex + 1);
+      if (hasNeighbor) dot.isAlone = false;
+    }
   }
   const plotDots = dots.filter(dot => !dot.isInTooFewSection);
   // How far the furthest dot is from the line, which zooming out shows.
@@ -351,7 +421,18 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   const startPicture = previousPicture ?? { positions: new Map(), range: placedRange };
   previousPicture = null;
   if (isMovingIntoPlace) {
-    for (const dot of dots) Object.assign(dot, startPicture.positions.get(pictureKey(dot)) ?? { x: dot.x, y: 0, lineGap: 0 });
+    for (const dot of dots) {
+      const start = startPicture.positions.get(pictureKey(dot));
+      if (start) {
+        Object.assign(dot, start);
+      } else if (dot.members) {
+        // Countries combined since the last drawing.
+        startJoined(dot, startPicture);
+      } else {
+        // New to the chart: it rises from the line.
+        Object.assign(dot, { x: dot.x, y: 0, lineGap: 0 });
+      }
+    }
   }
   // The axis's range shown, on its way to placedRange too.
   let shownRange = isMovingIntoPlace ? startPicture.range : placedRange;
@@ -367,22 +448,57 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   // or that country's latest, if it has none that year any more, or Israel's latest, or if
   // that isn't in the chart, any country's, and then the last one hovered. Undefined if there
   // are no dots.
-  const latestDotOf = code => dots.findLast(dot => dot.code === code);
-  const keptDot = keptPanelDot && (dots.find(dot => dot.code === keptPanelDot.code && dot.year === keptPanelDot.year) ?? latestDotOf(keptPanelDot.code));
-  let panelDot = keptDot ?? latestDotOf(focus.code) ?? dots.at(-1);
+  const latestDotOf = code => dots.findLast(dot => dot.lineCodes.includes(code));
+  let panelDot = keptDotNow() ?? latestDotOf(focus.code) ?? dots.at(-1);
+  // Keep following the line that was followed, if it goes through the dot, or else its first.
+  const lineFollowedBefore = keptPanelDot?.line;
+  if (panelDot && panelDot.lineCodes.includes(lineFollowedBefore)) followedLine = lineFollowedBefore;
+  else if (panelDot) followedLine = panelDot.lineCodes[0];
   // That dot while it's hovered, or its line, or the panel, or else null.
   let hoveredDot = null;
 
-  // A country without a color is white while it's hovered, and while the sentence is about it.
-  const isHoveredOrInSentence = code => code === hoveredCode || code === panelDot?.code;
-  const colorOf = code => pinned.get(code) ?? (isHoveredOrInSentence(code) ? FOREGROUND : null);
-  const dotColor = context => colorOf(context.raw.code) ?? LONE_DOT_COLOR;
+  // The dot the panel was for before the choices changed, found again in this drawing:
+  // the same country's dot that year. If countries were combined or split since, the dot
+  // on the line that was followed, that year, or else that line's latest dot.
+  function keptDotNow() {
+    if (!keptPanelDot) return null;
+    const { code, year, line } = keptPanelDot;
+    const sameDot = dots.find(dot => dot.code === code && dot.year === year);
+    if (sameDot) return sameDot;
+    const sameLineThatYear = dots.find(dot => dot.lineCodes.includes(line) && dot.year === year);
+    if (sameLineThatYear) return sameLineThatYear;
+    return latestDotOf(line) ?? null;
+  }
+
+  // A country's color, or null if it has none. For combined countries, the color of the
+  // first of them that has one. A country without a color is white while it's hovered, and
+  // while the sentence is about it.
+  const colorOf = code => {
+    for (const member of membersOf(code)) {
+      if (pinned.has(member)) return pinned.get(member);
+    }
+    if (isHoveredOrInSentence(code)) return FOREGROUND;
+    return null;
+  };
+  // Whether a country is hovered, or the sentence is about it. Hovering Russia counts for
+  // Russia + Ukraine, and hovering Russia + Ukraine counts for Russia.
+  const isHoveredOrInSentence = code => sharesCountry(code, hoveredCode) || sharesCountry(code, panelDot?.code);
+  // Whether a country, or any of combined countries, has a color.
+  const isAnyPinned = code => membersOf(code).some(member => pinned.has(member));
+  // A dot's colors, one for each line through it, white for a line without one.
+  const dotColorsOf = dot => dot.lineCodes.map(code => colorOf(code) ?? FOREGROUND);
+  // A dot on several lines is drawn as stripes instead (see drawDot).
+  const dotColor = context => {
+    const dot = context.raw;
+    if (isOnSeveralLines(dot)) return "transparent";
+    return colorOf(dot.code) ?? LONE_DOT_COLOR;
+  };
   const dotRadius = context => {
     const dot = context.raw;
-    const isHovered = dot.code === hoveredCode;
+    const isHovered = sharesCountry(dot.code, hoveredCode);
     // It has an arrow instead (see pastEdgeLabels).
     if (dot.isPastEdge) return 0;
-    if (pinned.has(dot.code)) return PINNED_DOT_RADIUS + (isHovered || dot === panelDot ? HOVER_GROWTH : 0);
+    if (isAnyPinned(dot.code)) return PINNED_DOT_RADIUS + (isHovered || dot === panelDot ? HOVER_GROWTH : 0);
     if (dot === panelDot) return PINNED_DOT_RADIUS + HOVER_GROWTH;
     if (isHoveredOrInSentence(dot.code)) return HOVERED_GRAY_DOT_RADIUS;
     return dot.isAlone ? LONE_DOT_RADIUS : 0;
@@ -394,7 +510,12 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     id: "drawingState",
     beforeInit(newChart) {
       newChart.$lineColor = colorOf;
-      newChart.$isPinned = code => pinned.has(code);
+      // A combined dot's stripes: each country's color, or the gray of a line without one.
+      newChart.$memberColors = dot => dot.lineCodes.map(code => colorOf(code) ?? LONE_DOT_COLOR);
+      // The colors a dot is marked in on the axis and on its label: one for each line through
+      // it (see dotColorsOf).
+      newChart.$dotColors = dotColorsOf;
+      newChart.$isPinned = isAnyPinned;
       newChart.$isInFront = dot => colorOf(dot.code) !== null;
       newChart.$hoveredCode = null;
       newChart.$panelDot = panelDot;
@@ -483,6 +604,14 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   // For the next drawing to move the dots from, wherever they are by then.
   untilNextDrawing(() => {
     const positions = new Map(dots.map(dot => [pictureKey(dot), { x: dot.x, y: dot.y, lineGap: dot.lineGap ?? dot.gap }]));
+    // Each combined country's line, under its own code too, so if they're apart in the next
+    // drawing, each one's dot starts from where they were together.
+    for (const dot of dots) {
+      for (const code of dot.lineCodes) {
+        const key = lineKey(code, dot);
+        if (!positions.has(key)) positions.set(key, positions.get(pictureKey(dot)));
+      }
+    }
     previousPicture = { positions, range: { ...shownRange } };
   });
   if (isMovingIntoPlace) moveIntoPlace();
@@ -500,7 +629,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   const nameButtons = drawCountryNames(inChart, names, focus, {
     onClick: (event, code) => {
       // A finger doesn't hover the one it picks first.
-      if (event.pointerType === "touch" && !pinned.has(code)) hoverName(code);
+      if (event.pointerType === "touch" && !isAnyPinned(code)) hoverName(code);
       togglePinned(code);
     },
   });
@@ -583,8 +712,12 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
       return;
     }
     const yearsFromPanel = dot => Math.abs(dot.yearIndex - panelDot.yearIndex);
-    const countryDots = dots.filter(dot => dot.code === code);
-    hoverDot(countryDots.reduce((a, b) => (yearsFromPanel(b) < yearsFromPanel(a) ? b : a)));
+    // Its dots, and the dots on its line in years it's combined. For combined countries
+    // ("RUS+UKR", from a name at the end of the lines), the first one's line.
+    const line = membersOf(code)[0];
+    const countryDots = dots.filter(dot => dot.code === code || dot.lineCodes.includes(line));
+    if (countryDots.length === 0) return;
+    hoverDot(countryDots.reduce((a, b) => (yearsFromPanel(b) < yearsFromPanel(a) ? b : a)), line);
   }
 
   // The zoom button, if any dot's past the edge: zooming out to show
@@ -656,6 +789,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
       const eased = time * time * (3 - 2 * time);
       const between = (from, to) => from + (to - from) * eased;
       for (const [index, dot] of dots.entries()) {
+        if (dot.lineShifts) dot.lineShiftLeft = 1 - eased;
         dot.x = between(startPositions[index].x, placedPositions[index].x);
         dot.y = between(startPositions[index].y, placedPositions[index].y);
         dot.lineGap = between(startPositions[index].lineGap, placedPositions[index].lineGap);
@@ -725,7 +859,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     const position = { x: event.offsetX, y: event.offsetY };
     const isOnHovered = distanceToHovered(position) <= KEEP_HOVERED_DISTANCE;
     if (!isOnHovered) hoverNearest(position);
-    if (hoveredDot && !pinned.has(hoveredDot.code)) togglePinned(hoveredDot.code);
+    if (hoveredDot && !isAllPinned(hoveredDot.code)) togglePinned(hoveredDot.code);
   });
   untilNextDrawing(() => {
     cancelAnimationFrame(zoomFrame);
@@ -753,10 +887,11 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   // drawing.
   function letGo() {
     setHovered(null);
-    if (!panelDot || pinned.has(panelDot.code)) return;
+    if (!panelDot || isAnyPinned(panelDot.code)) return;
     const startingDot = latestDotOf(focus.code) ?? dots.at(-1);
     if (startingDot === panelDot) return;
     panelDot = startingDot;
+    followedLine = startingDot.lineCodes[0];
     keptPanelDot = null;
     chart.$panelDot = startingDot;
     drawSentenceAndPanel();
@@ -764,7 +899,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   }
 
   function distanceToHovered({ x, y }) {
-    return hoveredDot ? distanceToCountry(chart, hoveredDot.code, x, y) : Infinity;
+    return hoveredDot ? distanceToCountry(chart, followedLine, x, y) : Infinity;
   }
 
   // Whether the pointer's still on the hovered country's line: close to it, or
@@ -780,7 +915,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
 
   // Off the line, on its way to the panel, say, it stays on its year.
   function followHoveredLine(move) {
-    if (hoveredDot && isNearHoveredLine(move)) hoverDot(dotNearestYear(chart, hoveredDot.code, move.x));
+    if (hoveredDot && isNearHoveredLine(move)) hoverDot(dotNearestYear(chart, followedLine, move.x), followedLine);
   }
 
   // The pointer's stopped.
@@ -799,18 +934,22 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
 
   function dotOnNearestLine(x, y) {
     const code = nearestWithin([...inChart], countryCode => distanceToCountry(chart, countryCode, x, y), LINE_HIT_DISTANCE);
+    if (code) followedLine = code;
     return code ? dotNearestYear(chart, code, x) : null;
   }
 
-  // Hovers a dot, or the line to it, with what it's made of in the panel.
-  function hoverDot(dot) {
+  // Hovers a dot, or the line to it, with what it's made of in the panel. line: which of the
+  // dot's lines to follow from here on, for a combined dot. If the dot isn't on that line,
+  // follow its first.
+  function hoverDot(dot, line = followedLine) {
     clearTimeout(letGoTimer);
+    followedLine = dot.lineCodes.includes(line) ? line : dot.lineCodes[0];
     if (dot === hoveredDot) return;
     isLetGoByEscape = false;
     isDotChosen = hasPointerMoved;
     const isNewInPanel = dot !== panelDot;
     panelDot = dot;
-    keptPanelDot = { code: dot.code, year: dot.year };
+    keptPanelDot = { code: dot.code, year: dot.year, line: followedLine };
     hoveredDot = dot;
     chart.$panelDot = dot;
     setHovered(dot.code);
@@ -849,12 +988,19 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   // Adds where a dot's gap comes from to the panel: under its country and year, what its
   // composite score averages, the division, and then the small graph and its key.
   function addCalculation(dot) {
-    const color = pinned.get(dot.code) ?? FOREGROUND;
+    // For countries combined, each one's, its lines side by side.
+    const colors = dotColorsOf(dot);
 
     const heading = document.createElement("h3");
     const name = document.createElement("strong");
-    name.textContent = dot.name;
-    name.style.color = color;
+    // For countries combined, each name in its own color: "Russia + Ukraine".
+    for (const [index, code] of membersOf(dot.code).entries()) {
+      if (index > 0) name.append(" + ");
+      const memberName = document.createElement("span");
+      memberName.textContent = names[code] ?? code;
+      memberName.style.color = colorOf(code) ?? FOREGROUND;
+      name.append(memberName);
+    }
     heading.append(name, ` in ${yearInSentence(dot)}`);
 
     const isPhone = matchMedia(PHONE_WINDOW).matches;
@@ -875,8 +1021,8 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     // The larger share's on top.
     const isUnder = multiple < 1;
     // Capitalized here, as dashboard.css can't with a line before the text.
-    topLabel.replaceChildren(lineSwatch(color, isUnder ? "dashed" : "solid"), capitalize(topLabel.textContent));
-    bottomLabel.replaceChildren(lineSwatch(color, isUnder ? "solid" : "dashed"), capitalize(bottomLabel.textContent));
+    topLabel.replaceChildren(lineSwatch(colors, isUnder ? "dashed" : "solid"), capitalize(topLabel.textContent));
+    bottomLabel.replaceChildren(lineSwatch(colors, isUnder ? "solid" : "dashed"), capitalize(bottomLabel.textContent));
 
     const breakdown = document.createElement("div");
     breakdown.className = "breakdown";
@@ -893,14 +1039,16 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     // the page is hidden, when that has no width.
     const graphWidth = Math.max(80, graphColumn.clientWidth);
     const graphHeight = isPhone ? PHONE_SMALL_GRAPH_HEIGHT : SMALL_GRAPH_HEIGHT;
+    // Only the dot's own: for countries combined, the years they're combined, and for one
+    // country, the years it's on its own.
     const countryDots = dots.filter(other => other.code === dot.code);
-    graphColumn.append(smallPercentagesGraph({ years, countryDots, markedDot: dot, color, scaleTop: smallGraphScaleTop, graphWidth, graphHeight }));
+    graphColumn.append(smallPercentagesGraph({ years, countryDots, markedDot: dot, colors, scaleTop: smallGraphScaleTop, graphWidth, graphHeight }));
     // Last, once everything's where it'll be.
     if (dot.compositeParts) calculation.append(scoreConnector(calculation, dot));
   }
 
   function drawSentenceAndPanel() {
-    showSentence(panelDot, pinned, benchmarkDisplaySettings);
+    showSentence(panelDot, colorOf, benchmarkDisplaySettings);
     drawPanel();
   }
 
@@ -929,9 +1077,11 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     });
   }
 
+  // Along the line being followed, if it goes through the dot, or else the dot's first line.
   function dotYearsAway(dot, step) {
-    const countryDots = dots.filter(other => other.code === dot.code);
-    return countryDots[countryDots.indexOf(dot) + step] ?? null;
+    const line = dot.lineCodes.includes(followedLine) ? followedLine : dot.lineCodes[0];
+    const lineDots = dotsOnLine(line);
+    return lineDots[lineDots.indexOf(dot) + step] ?? null;
   }
 
   // By their gaps, so past the chart's edge too, where the dots are level.
@@ -1000,27 +1150,31 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     if (code === hoveredCode) return;
     hoveredCode = code;
     chart.$hoveredCode = code;
-    for (const [buttonCode, button] of nameButtons) button.classList.toggle("hovered", buttonCode === code);
+    for (const [buttonCode, button] of nameButtons) button.classList.toggle("hovered", sharesCountry(buttonCode, code));
     showCursor();
     chart.update("growHovered");
   }
 
   // A hand, over a country that a click gives a color.
   function showCursor() {
-    canvas.style.cursor = hoveredCode && !pinned.has(hoveredCode) ? "pointer" : "";
+    canvas.style.cursor = hoveredCode && !isAllPinned(hoveredCode) ? "pointer" : "";
   }
 
+  // Whether a country, and each of combined countries, has a color.
+  function isAllPinned(code) {
+    return membersOf(code).every(member => pinned.has(member));
+  }
+
+  // A country and those it's combined with in any year all get a color, or with one each
+  // already, all lose it.
   function togglePinned(code) {
     // Israel always has its color.
-    if (code === focus.code) return;
-    if (pinned.has(code)) {
-      pinned.delete(code);
+    const partners = [...partnersOf(code)].filter(partner => partner !== focus.code);
+    if (partners.length === 0) return;
+    if (partners.every(partner => pinned.has(partner))) {
+      for (const partner of partners) pinned.delete(partner);
     } else {
-      // Past the most there can be, the one picked first makes room.
-      const picked = [...pinned.keys()].filter(pinnedCode => pinnedCode !== focus.code);
-      if (picked.length >= MAX_PICKED) pinned.delete(picked[0]);
-      const used = new Set([COLORS.focus, ...pinned.values()]);
-      pinned.set(code, PIN_COLORS.find(color => !used.has(color)));
+      pin(partners);
     }
     pickedColors = new Map(pinned);
     pickCountries([...pinned.keys()].filter(pinnedCode => pinnedCode !== focus.code));
@@ -1029,6 +1183,20 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     showCursor();
     drawSentenceAndPanel();
     chart.update("growHovered");
+  }
+
+  // Gives countries a color, those without one, as many as there are colors for.
+  function pin(codes) {
+    const toPin = codes.slice(0, MAX_PICKED);
+    for (const code of toPin) {
+      if (pinned.has(code)) continue;
+      // Past the most there can be, the one picked first makes room, but not for another
+      // of these.
+      const picked = [...pinned.keys()].filter(pinnedCode => pinnedCode !== focus.code);
+      if (picked.length >= MAX_PICKED) pinned.delete(picked.find(pinnedCode => !toPin.includes(pinnedCode)));
+      const used = new Set([COLORS.focus, ...pinned.values()]);
+      pinned.set(code, PIN_COLORS.find(color => !used.has(color)));
+    }
   }
 
   // Each name checked in its country's color, or unchecked without one.
@@ -1045,17 +1213,30 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
 
   // The countries with a color, in the button that opens the names: as many as fit, and
   // how many more there are ("+2").
+  // Countries combined in any year are listed together, with a dot in each one's color:
+  // "● ● Russia + Ukraine".
   function showPickedInToggle() {
     const toggle = document.getElementById("countries-toggle");
-    const pickedNames = [...pinned].map(([code, color]) => {
-      const dot = document.createElement("span");
-      dot.className = "dot";
-      dot.style.background = color;
+    const listedCodes = new Set();
+    const pickedNames = [];
+    for (const code of pinned.keys()) {
+      if (listedCodes.has(code)) continue;
+      // Sorted, as their codes are ("RUS+UKR"), so they're in the order the chart names them.
+      const partners = partnersOf(code);
+      const codesTogether = [...pinned.keys()].filter(pinnedCode => partners.has(pinnedCode)).sort();
       const pickedName = document.createElement("span");
       pickedName.className = "picked-name";
-      pickedName.append(dot, names[code] ?? code);
-      return pickedName;
-    });
+      for (const codeTogether of codesTogether) {
+        listedCodes.add(codeTogether);
+        const dot = document.createElement("span");
+        dot.className = "dot";
+        dot.style.background = pinned.get(codeTogether);
+        pickedName.append(dot);
+      }
+      const namesTogether = codesTogether.map(codeTogether => names[codeTogether] ?? codeTogether);
+      pickedName.append(namesTogether.join(" + "));
+      pickedNames.push(pickedName);
+    }
     const list = document.createElement("span");
     list.className = "picked-names";
     list.append(...pickedNames);
@@ -1155,12 +1336,16 @@ function setChartWidth(scrollArea, yearCount) {
 // news, picked without regard to their gaps. One that had a color before keeps it, and the
 // rest get the ones left, so a country's color doesn't change with the outlets.
 function highlightedColors(dots, focus, colorsBefore) {
-  const inChart = new Set(dots.map(dot => dot.code));
+  const inChart = new Set(dots.flatMap(dot => dot.lineCodes));
   const colors = new Map();
   if (inChart.has(focus.code)) colors.set(focus.code, COLORS.focus);
   const totalCoverage = new Map();
+  // Each country's own coverage: in the years it's combined, it shares a dot, so those
+  // don't count.
   for (const dot of dots) {
-    if (!colors.has(dot.code)) totalCoverage.set(dot.code, (totalCoverage.get(dot.code) ?? 0) + dot.mentionsPercentage);
+    if (dot.members) continue;
+    if (colors.has(dot.code)) continue;
+    totalCoverage.set(dot.code, (totalCoverage.get(dot.code) ?? 0) + dot.mentionsPercentage);
   }
   const mostCoveredFirst = [...totalCoverage.keys()].sort((a, b) => totalCoverage.get(b) - totalCoverage.get(a));
   const mostCovered = mostCoveredFirst.slice(0, STARTING_COLORS - colors.size);
@@ -1184,15 +1369,26 @@ function pickedCountryColors(pickedCountries, colorsBefore) {
 
 // What a dot means, in words, over the chart. Unseen behind it is as long a sentence as
 // it can be (in dashboard.html), so the chart under it doesn't move as it changes.
-function showSentence(dot, pinned, benchmarkDisplaySettings) {
+function showSentence(dot, colorOf, benchmarkDisplaySettings) {
   const element = document.getElementById("gaps-dots-sentence");
   const room = element.querySelector(".room");
   if (!dot) {
     element.replaceChildren(room);
     return;
   }
-  element.style.setProperty("--country-color", pinned.get(dot.code) ?? FOREGROUND);
-  element.replaceChildren(room, sentenceAbout(dot, benchmarkDisplaySettings));
+  const sentence = sentenceAbout(dot, benchmarkDisplaySettings);
+  // The name in its country's color. For combined countries, each name in its own color
+  // (see sentenceName).
+  if (dot.members) {
+    element.style.setProperty("--country-color", FOREGROUND);
+    for (const memberName of sentence.querySelectorAll(".member-name")) {
+      const memberColor = colorOf(memberName.dataset.code) ?? FOREGROUND;
+      memberName.style.setProperty("--country-color", memberColor);
+    }
+  } else {
+    element.style.setProperty("--country-color", colorOf(dot.code) ?? FOREGROUND);
+  }
+  element.replaceChildren(room, sentence);
 }
 
 // Unseen in the sentence's place, before the data's there, a sentence as long as the chart's
@@ -1212,23 +1408,21 @@ export function reserveSentenceRoom() {
 function sentenceAbout(dot, { noun, madeOf = noun, fewestForAMultiple }) {
   if (dot.isInTooFewSection) return tooFewSentenceAbout(dot, noun, fewestForAMultiple);
   const figure = MULTIPLES.figureLabel(dot.gap);
-  let amount = `${figure} its expected coverage`;
-  if (figure === "1×") amount = "about its expected coverage";
+  // Countries combined are "their".
+  const its = dot.members ? "their" : "its";
+  let amount = `${figure} ${its} expected coverage`;
+  if (figure === "1×") amount = `about ${its} expected coverage`;
   else if (dot.gap < 0) amount = `${figure} less coverage than expected`;
-  const name = document.createElement("strong");
-  name.className = "name";
-  name.textContent = dot.nameInSentence;
+  const name = sentenceName(dot);
   const amountElement = document.createElement("strong");
   amountElement.textContent = amount;
   const sentence = document.createElement("p");
-  sentence.append(`In ${yearInSentence(dot)}, `, name, " got ", amountElement, `, based on its ${madeOf}.`);
+  sentence.append(`In ${yearInSentence(dot)}, `, name, " got ", amountElement, `, based on ${its} ${madeOf}.`);
   return sentence;
 }
 
 function tooFewSentenceAbout(dot, noun, fewestForAMultiple) {
-  const name = document.createElement("strong");
-  name.className = "name";
-  name.textContent = dot.nameInSentence;
+  const name = sentenceName(dot);
   const coverage = document.createElement("strong");
   coverage.textContent = `${percent(dot.mentionsPercentage)} of the coverage`;
   const figure = document.createElement("strong");
@@ -1236,6 +1430,26 @@ function tooFewSentenceAbout(dot, noun, fewestForAMultiple) {
   const sentence = document.createElement("p");
   sentence.append(`In ${yearInSentence(dot)}, `, name, " got ", coverage, ", with ", figure, ".");
   return sentence;
+}
+
+// A dot's country's name in its sentence, or for countries combined, each one's, to be
+// colored by its code: "Russia and Ukraine".
+function sentenceName(dot) {
+  const name = document.createElement("strong");
+  name.className = "name";
+  if (!dot.members) {
+    name.textContent = dot.nameInSentence;
+    return name;
+  }
+  for (const [index, code] of dot.members.entries()) {
+    if (index > 0) name.append(index === dot.members.length - 1 ? " and " : ", ");
+    const memberName = document.createElement("span");
+    memberName.className = "member-name";
+    memberName.dataset.code = code;
+    memberName.textContent = dot.memberNamesInSentence[index];
+    name.append(memberName);
+  }
+  return name;
 }
 
 function yearInSentence(dot) {
@@ -1276,9 +1490,42 @@ function drawCountryNames(codes, names, focus, { onClick }) {
   return buttons;
 }
 
+// Where a dot for countries just combined starts: where the first of them was that year.
+// Each of their lines starts from where it was, and closes in on the dot as it moves into
+// place. lineShifts holds how far each line starts from the dot, and lineShiftLeft how much
+// of that's left, from 1 down to 0 (see moveIntoPlace and countryPoints). A country that
+// wasn't in the chart before starts on the line in the middle.
+function startJoined(dot, { positions }) {
+  const starts = [];
+  for (const code of dot.lineCodes) {
+    const wasAt = positions.get(lineKey(code, dot));
+    starts.push(wasAt ?? { x: dot.x, y: 0, lineGap: 0 });
+  }
+  Object.assign(dot, starts[0]);
+  dot.lineShifts = {};
+  for (const [index, code] of dot.lineCodes.entries()) {
+    dot.lineShifts[code] = starts[index].y - starts[0].y;
+  }
+  dot.lineShiftLeft = 1;
+}
+
 // A dot's country and year, to find it again in the next drawing.
 function pictureKey(dot) {
-  return `${dot.code} ${dot.yearIndex}`;
+  return lineKey(dot.code, dot);
+}
+
+// A country's place in a dot's year, by its own code even on a combined dot, to find where
+// its line was when countries are combined or split.
+function lineKey(code, dot) {
+  return `${code} ${dot.yearIndex}`;
+}
+
+// Whether two codes have a country in common: "RUS" and "RUS+UKR" do. False if either is
+// null.
+function sharesCountry(code, otherCode) {
+  if (!code || !otherCode) return false;
+  const others = membersOf(otherCode);
+  return membersOf(code).some(member => others.includes(member));
 }
 
 // For sorting a year's dots from the bottom up: those on the plot by gap, then those in
@@ -1334,7 +1581,7 @@ function placeDots(dots, edge, pinned, sectionHeight) {
   }
   const minGapApart = ((range.max - range.min) * DOT_ROOM) / PLOT_HEIGHT;
   for (const yearDots of Map.groupBy(dots, dot => dot.yearIndex).values()) {
-    const pinnedDots = yearDots.filter(dot => pinned.has(dot.code));
+    const pinnedDots = yearDots.filter(dot => dot.lineCodes.some(code => pinned.has(code)));
     spreadSideways(pinnedDots.filter(dot => !dot.isInTooFewSection), minGapApart);
     spreadSideways(pinnedDots.filter(dot => dot.isInTooFewSection), minGapApart);
   }
@@ -1496,8 +1743,8 @@ function spacedGridValues(scale, gridValues, highest) {
 
 // A Chart.js plugin writing each colored country's name, and the hovered
 // one's, beside its last dot, lined up with each other, on as many lines as it needs to fit in the room kept
-// for it, up to MAX_END_LABEL_LINES, or else as its code ("RUS+UKR+BLR"), in its line's color,
-// after its figure if it's an arrow ("32× Israel");
+// for it, up to MAX_END_LABEL_LINES, or else as its code ("RUS+UKR+BLR"), in its line's color, for
+// countries combined each name in its own ("Russia + Ukraine"), after its figure if it's an arrow ("32× Israel");
 // names that would run into each other are moved apart, up and down. The hovered one's
 // is bold. Where they are is kept, for hovering them (see dotByEndLabel).
 const endLabels = {
@@ -1506,15 +1753,22 @@ const endLabels = {
     const elements = chart.getDatasetMeta(0).data;
     const lastByCountry = new Map();
     for (const [index, dot] of chart.data.datasets[0].data.entries()) {
-      if (!chart.$lineColor(dot.code)) continue;
-      const last = lastByCountry.get(dot.code);
-      if (!last || dot.yearIndex > last.dot.yearIndex) lastByCountry.set(dot.code, { dot, element: elements[index] });
+      for (const code of dot.lineCodes) {
+        if (!chart.$lineColor(code)) continue;
+        const last = lastByCountry.get(code);
+        if (!last || dot.yearIndex > last.dot.yearIndex) lastByCountry.set(code, { dot, element: elements[index] });
+      }
     }
     const { ctx } = chart;
     ctx.save();
     ctx.font = `${END_LABEL_FONT_SIZE}px ${Chart.defaults.font.family}`;
     const labels = [];
-    const lastDots = [...lastByCountry.values()];
+    // Combined countries whose lines end on the same dot get one name there, together.
+    const lastDots = [];
+    for (const last of lastByCountry.values()) {
+      const isListed = lastDots.some(listed => listed.dot === last.dot);
+      if (!isListed) lastDots.push(last);
+    }
     const lastYearIndex = Math.max(...lastDots.map(({ dot }) => dot.yearIndex));
     const rightmostX = Math.max(...lastDots.map(({ element }) => element.x));
     for (const { dot, element } of lastDots) {
@@ -1525,8 +1779,10 @@ const endLabels = {
       const room = chart.width - x;
       const figure = dot.isPastEdge ? `${MULTIPLES.figureLabel(dot.gap)} ` : "";
       const nameLines = wrappedLines(ctx, figure + dot.name, room);
-      const lines = nameLines.length <= MAX_END_LABEL_LINES ? nameLines : [figure + dot.code];
-      labels.push({ dot, lines, x, y: element.y, room });
+      const isWrapped = nameLines.length <= MAX_END_LABEL_LINES;
+      const lines = isWrapped ? nameLines : [figure + dot.code];
+      const colors = isWrapped ? endLabelWordColors(chart, dot, figure) : [chart.$lineColor(dot.code) ?? FOREGROUND];
+      labels.push({ dot, lines, colors, x, y: element.y, room });
     }
     // Top to bottom, each clear of the one above, with END_LABEL_SPACING for each line.
     labels.sort((a, b) => a.y - b.y);
@@ -1535,21 +1791,51 @@ const endLabels = {
       const above = labels[index - 1];
       label.y = Math.max(label.y, above.y + (END_LABEL_SPACING * (above.lines.length + label.lines.length)) / 2);
     }
+    ctx.fillStyle = FOREGROUND;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     for (const label of labels) {
-      ctx.font = `${label.dot.code === chart.$hoveredCode ? "600 " : ""}${END_LABEL_FONT_SIZE}px ${Chart.defaults.font.family}`;
-      ctx.fillStyle = chart.$lineColor(label.dot.code) ?? FOREGROUND;
-      // Narrowed to fit, for the code of many countries together.
+      ctx.font = `${sharesCountry(label.dot.code, chart.$hoveredCode) ? "600 " : ""}${END_LABEL_FONT_SIZE}px ${Chart.defaults.font.family}`;
+      // Word by word, each in its country's color, the words running on from line to line.
+      let wordIndex = 0;
       for (const [index, line] of label.lines.entries()) {
         const lineY = label.y + (index - (label.lines.length - 1) / 2) * END_LABEL_SPACING;
-        ctx.fillText(line, label.x, lineY, label.room);
+        if (label.colors.length === 1) {
+          // Narrowed to fit, for the code of many countries together.
+          ctx.fillStyle = label.colors[0];
+          ctx.fillText(line, label.x, lineY, label.room);
+          continue;
+        }
+        let wordX = label.x;
+        for (const word of line.split(" ")) {
+          ctx.fillStyle = label.colors[wordIndex];
+          ctx.fillText(word, wordX, lineY);
+          wordX += ctx.measureText(`${word} `).width;
+          wordIndex += 1;
+        }
       }
     }
     ctx.restore();
     chart.$endLabels = labels;
   },
 };
+
+// The color of each word in the name at the end of a dot's line: each country's words in
+// its line's color, or the page's text color for one without. The figure before the name,
+// if any ("32×"), and the "+" between combined countries, are in the page's text color.
+function endLabelWordColors(chart, dot, figure) {
+  const wordColors = [];
+  if (figure) wordColors.push(FOREGROUND);
+  // The name is as countryName writes it: each country's name, joined by " + ".
+  const memberNames = dot.name.split(" + ");
+  const memberCodes = membersOf(dot.code);
+  for (const [index, memberName] of memberNames.entries()) {
+    if (index > 0) wordColors.push(FOREGROUND);
+    const memberColor = chart.$lineColor(memberCodes[index]) ?? FOREGROUND;
+    for (const word of memberName.split(" ")) wordColors.push(memberColor);
+  }
+  return wordColors;
+}
 
 // Text broken between words into lines no wider than the room, in the canvas's font, but
 // for a word that's wider by itself.
@@ -1577,11 +1863,11 @@ const yearBadge = {
     const x = scales.x.getPixelForValue(dot.yearIndex);
     const middle = scales.x.top + tickLength + padding + (size * lineHeight) / 2;
     const text = String(dot.year);
-    const color = chart.$lineColor(dot.code) ?? FOREGROUND;
     ctx.save();
     ctx.font = `600 ${size}px ${family}`;
     const width = ctx.measureText(text).width + 2 * YEAR_BADGE_PADDING;
-    ctx.fillStyle = color;
+    // For countries combined, in each one's color, side by side.
+    ctx.fillStyle = sideBySide(ctx, chart.$dotColors(dot), x - width / 2, width);
     ctx.beginPath();
     ctx.roundRect(x - width / 2, middle - YEAR_BADGE_HEIGHT / 2, width, YEAR_BADGE_HEIGHT, 4);
     ctx.fill();
@@ -1608,7 +1894,6 @@ const panelDotLabel = {
     const element = panelDotElement(chart);
     const words = dot.isInTooFewSection ? [percent(dot.mentionsPercentage), "of coverage"] : [MULTIPLES.figureLabel(dot.gap), overOrUnder(dot)];
     const lines = isNarrowWindow() ? words : [words.join(" ")];
-    const color = chart.$lineColor(dot.code) ?? FOREGROUND;
     const { ctx } = chart;
     ctx.save();
     ctx.font = `600 13px ${Chart.defaults.font.family}`;
@@ -1625,9 +1910,9 @@ const panelDotLabel = {
     const radius = dot.isPastEdge ? EDGE_ARROW_LENGTH / 2 : PINNED_DOT_RADIUS + HOVER_GROWTH;
     const distance = radius + DOT_LABEL_GAP;
     const y = edgeLabelYs(chart).get(dot) ?? element.y;
-    const top = labelTop(chart, dot.code, { left, width, height, over: y - distance - height, under: y + distance });
+    const top = labelTop(chart, dot.lineCodes, { left, width, height, over: y - distance - height, under: y + distance });
     ctx.fillStyle = BACKGROUND;
-    ctx.strokeStyle = color;
+    ctx.strokeStyle = sideBySide(ctx, chart.$dotColors(dot), left, width);
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.roundRect(left, top, width, height, 4);
@@ -1650,15 +1935,16 @@ function panelDotElement(chart) {
 // Which of two places, over or under the dot, its label goes: where there's room
 // and it covers less of the colored countries' lines, their names and the expected line, or
 // else over it. The country's own line counts double, since the pointer's likely to follow
-// it next.
-function labelTop(chart, code, { left, width, height, over, under }) {
+// it next. lineCodes: the dot's countries, each one's line its own.
+function labelTop(chart, lineCodes, { left, width, height, over, under }) {
   if (over < 0) return under;
   if (under + height > chart.chartArea.bottom) return over;
-  const coloredCodes = new Set(chart.data.datasets[0].data.map(dot => dot.code).filter(chart.$lineColor));
+  const coloredCodes = new Set(chart.data.datasets[0].data.flatMap(dot => dot.lineCodes).filter(chart.$lineColor));
   const expectedY = chart.scales.y.getPixelForValue(0);
   const covered = top => {
     const box = { left, width, height, top };
-    let total = lineCovered(chart, code, box);
+    let total = 0;
+    for (const code of lineCodes) total += lineCovered(chart, code, box);
     for (const coloredCode of coloredCodes) total += lineCovered(chart, coloredCode, box);
     const isOverExpectedLine = expectedY >= top && expectedY <= top + height;
     // Hiding another country's name is as bad as hiding a year of its line.
@@ -1753,49 +2039,164 @@ function drawAxisBreak(ctx, x, y) {
 const linesBetweenYears = {
   id: "linesBetweenYears",
   beforeDatasetsDraw(chart) {
-    const codes = new Set(chart.data.datasets[0].data.map(dot => dot.code));
-    const gray = [];
-    const colored = [];
-    for (const code of codes) {
-      if (code === chart.$hoveredCode) continue;
+    const lineCodes = new Set(chart.data.datasets[0].data.flatMap(dot => dot.lineCodes));
+    const grayLines = [];
+    const coloredLines = [];
+    for (const code of lineCodes) {
+      if (sharesCountry(code, chart.$hoveredCode)) continue;
       const points = countryPoints(chart, code);
       const color = chart.$lineColor(code);
-      if (color) colored.push({ points, color, width: COLORED_LINE_WIDTH });
-      else gray.push({ points, color: GRAY_LINE_COLOR, width: GRAY_LINE_WIDTH });
+      if (color) {
+        coloredLines.push({ code, points, color, width: COLORED_LINE_WIDTH });
+      } else {
+        const isEverCombined = points.some(point => isOnSeveralLines(point.dot));
+        grayLines.push({ code, points, color: GRAY_LINE_COLOR, width: GRAY_LINE_WIDTH, isEverCombined });
+      }
     }
     const { ctx } = chart;
     ctx.save();
     ctx.lineJoin = "round";
-    for (const line of [...gray, ...colored]) {
+    for (const line of grayLines) {
       ctx.lineWidth = line.width;
-      strokeYearByYear(chart, line.points, line.color);
+      strokeYearByYear(chart, line.points, line.color, line.code);
+    }
+    // The dark edges of the side-by-side stretches go over the gray lines running under
+    // them. That covers gray lines that run beside a colored one too, so those are drawn
+    // again on top, with the colored lines.
+    strokeSharedEdges(chart);
+    const grayLinesBesideOthers = grayLines.filter(line => line.isEverCombined);
+    for (const line of [...grayLinesBesideOthers, ...coloredLines]) {
+      ctx.lineWidth = line.width;
+      strokeYearByYear(chart, line.points, line.color, line.code);
     }
     ctx.restore();
   },
 };
 
-// A Chart.js plugin drawing the dots of the countries with a color again,
-// over the gray ones, then the hovered country's line, thicker, and its dots, over
-// everything.
 const pinnedAndHoveredInFront = {
   id: "pinnedAndHoveredInFront",
   afterDatasetsDraw(chart) {
     const { ctx, chartArea } = chart;
     const elements = chart.getDatasetMeta(0).data;
+    // Colored dots, and every combined dot, as its stripes are drawn here (see drawDot). The
+    // hovered country's dots are drawn below, last.
+    const isOnHoveredLine = dot => dot.lineCodes.some(code => sharesCountry(code, chart.$hoveredCode));
     for (const [index, dot] of chart.data.datasets[0].data.entries()) {
-      if (chart.$isInFront(dot) && dot.code !== chart.$hoveredCode) elements[index].draw(ctx, chartArea);
+      const isDrawnHere = chart.$isInFront(dot) || isOnSeveralLines(dot);
+      if (isDrawnHere && !isOnHoveredLine(dot)) drawDot(chart, dot, elements[index]);
     }
     if (!chart.$hoveredCode) return;
 
-    const hoveredPoints = countryPoints(chart, chart.$hoveredCode);
-    ctx.save();
-    ctx.lineJoin = "round";
-    ctx.lineWidth = COLORED_LINE_WIDTH + 0.5;
-    strokeYearByYear(chart, hoveredPoints, chart.$lineColor(chart.$hoveredCode));
-    ctx.restore();
-    for (const point of hoveredPoints) point.element.draw(ctx, chartArea);
+    // The hovered country's line over everything, or for combined countries, each one's line.
+    const hoveredDots = new Map();
+    for (const code of membersOf(chart.$hoveredCode)) {
+      const hoveredPoints = countryPoints(chart, code);
+      ctx.save();
+      ctx.lineJoin = "round";
+      ctx.lineWidth = COLORED_LINE_WIDTH + 0.5;
+      strokeYearByYear(chart, hoveredPoints, chart.$lineColor(code), code);
+      ctx.restore();
+      for (const point of hoveredPoints) hoveredDots.set(point.dot, point.element);
+    }
+    for (const [dot, element] of hoveredDots) drawDot(chart, dot, element);
   },
 };
+
+// Draws a dot again, over the lines. A combined dot is striped: a stripe for each country,
+// in its color or the gray of its line, on the side its line runs on, and ringed in the
+// background color.
+function drawDot(chart, dot, element) {
+  const { ctx, chartArea } = chart;
+  if (!isOnSeveralLines(dot)) {
+    element.draw(ctx, chartArea);
+    return;
+  }
+  const radius = element.options.radius;
+  if (dot.isPastEdge || radius === 0) return;
+  const colors = chart.$memberColors(dot);
+  // Turned so the stripes run along the line.
+  const [before, after] = lineThrough(chart, dot, element);
+  const angle = Math.atan2(after.y - before.y, after.x - before.x);
+  const stripe = (2 * radius) / colors.length;
+  ctx.save();
+  ctx.translate(element.x, element.y);
+  ctx.rotate(angle);
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, 2 * Math.PI);
+  ctx.save();
+  ctx.clip();
+  for (const [turn, color] of colors.entries()) {
+    ctx.fillStyle = color;
+    ctx.fillRect(-radius, -radius + turn * stripe, 2 * radius, stripe);
+  }
+  ctx.restore();
+  ctx.strokeStyle = BACKGROUND;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Which way the combined countries' lines go through one of their dots: from their dot the
+// year before to their dot the year after. Where they have only one of those, the dot itself
+// stands in for the other, and where they have neither, the lines go straight across.
+function lineThrough(chart, dot, element) {
+  const elements = chart.getDatasetMeta(0).data;
+  let before = element;
+  let after = element;
+  for (const [index, other] of chart.data.datasets[0].data.entries()) {
+    if (other.code !== dot.code) continue;
+    if (other.yearIndex === dot.yearIndex - 1) before = elements[index];
+    if (other.yearIndex === dot.yearIndex + 1) after = elements[index];
+  }
+  const isAlone = before === after;
+  if (isAlone) return [{ x: element.x - 1, y: element.y }, element];
+  return [before, after];
+}
+
+// Whether several lines go through a dot: one for each of the countries combined there.
+function isOnSeveralLines(dot) {
+  return dot.lineCodes.length > 1;
+}
+
+// How far to move one of several side-by-side lines sideways, so together they're centered
+// on where a single line would be. turn: which of them it is, from 0. count: how many.
+function sharedOffset(turn, count, spacing = SHARED_LINE_WIDTH) {
+  return (turn - (count - 1) / 2) * spacing;
+}
+
+// Draws a dark edge around the stretches where combined countries' lines run side by side
+// (see strokeYearByYear), so they read as one band, over whatever's under them. Only where
+// any of them has a color: gray ones are two thin lines, without an edge.
+function strokeSharedEdges(chart) {
+  const { ctx } = chart;
+  const elements = chart.getDatasetMeta(0).data;
+  // The points of each combined country's dots, by its code ("RUS+UKR").
+  const pointsByCombinedCode = new Map();
+  for (const [index, dot] of chart.data.datasets[0].data.entries()) {
+    if (!isOnSeveralLines(dot)) continue;
+    const isAnyColored = dot.lineCodes.some(code => chart.$lineColor(code));
+    if (!isAnyColored || dot.isPastEdge || dot.isInTooFewSection) continue;
+    if (!pointsByCombinedCode.has(dot.code)) pointsByCombinedCode.set(dot.code, []);
+    const { x, y } = elements[index];
+    pointsByCombinedCode.get(dot.code).push({ yearIndex: dot.yearIndex, x, y, lineCount: dot.lineCodes.length });
+  }
+  ctx.save();
+  ctx.strokeStyle = BACKGROUND;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "butt";
+  for (const points of pointsByCombinedCode.values()) {
+    points.sort((a, b) => a.yearIndex - b.yearIndex);
+    ctx.lineWidth = points[0].lineCount * SHARED_LINE_WIDTH + 2 * SHARED_LINE_EDGE;
+    ctx.beginPath();
+    for (const [index, point] of points.entries()) {
+      const isJoinedToBefore = index > 0 && points[index - 1].yearIndex === point.yearIndex - 1;
+      if (isJoinedToBefore) ctx.lineTo(point.x, point.y);
+      else ctx.moveTo(point.x, point.y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
 
 // What a dot's composite score is made of, a line each, with the country's
 // share and its own figure:
@@ -1848,8 +2249,10 @@ function scoreConnector(calculation, dot) {
   // goes around on the right.
   const isBeside = listRight < scoreLeft;
   const startX = isBeside ? xOf(scoreLeft - CONNECTOR_GAP) : xOf(scoreRight + CONNECTOR_GAP);
-  // Level with the score's line in the key, the label's swatch.
-  const startY = middleOf(scoreLabel.querySelector(".swatch") ?? score);
+  // Level with the score's line in the key, the label's swatch. For countries combined,
+  // the middle of their stack of swatches.
+  const swatch = scoreLabel.querySelector(".swatch-stack, .swatch");
+  const startY = middleOf(swatch ?? score);
   const bracketTop = middleOf(list.firstElementChild);
   const bracketBottom = middleOf(list.lastElementChild);
   const bracketMiddle = Math.floor((bracketTop + bracketBottom) / 2) + 0.5;
@@ -1859,9 +2262,11 @@ function scoreConnector(calculation, dot) {
   // Where the line turns to go up or down to the bracket's middle.
   const turnX = isBeside ? Math.round((startX + bracketX) / 2) + 0.5 : bracketX + BRACKET_DEPTH;
   const line = [[startX, startY], [turnX, startY], [turnX, bracketMiddle], [bracketX, bracketMiddle]];
-  // Level with the bracket's middle, it has no turns, and meets the bracket where it's level
-  // with the score's line, off its middle by under a pixel.
-  const isLevel = Math.abs(startY - bracketMiddle) <= 1;
+  // Close to level with the bracket's middle, it has no turns, and meets the bracket a little
+  // off its middle. Turning would take two rounded corners, and with less room than they
+  // need, the line would only jog.
+  const distanceToMiddle = Math.abs(startY - bracketMiddle);
+  const isLevel = distanceToMiddle < 2 * CONNECTOR_CORNER_RADIUS;
   const straightLine = [[startX, startY], [bracketX, startY]];
   const bracket = [[bracketEnds, bracketTop], [bracketX, bracketTop], [bracketX, bracketBottom], [bracketEnds, bracketBottom]];
   const connector = svgElement("svg", { class: "score-connector", "aria-hidden": "true" });
@@ -1890,7 +2295,8 @@ function pointToward([x, y], [towardX, towardY], distance) {
 // The panel's small graph: a country's coverage (solid) and benchmark (dashed)
 // over the years, in percentages, with the marked dot's year picked out
 // by a line between the two, the gap. scaleTop: the percentage at its top.
-function smallPercentagesGraph({ years, countryDots, markedDot, color, scaleTop, graphWidth, graphHeight }) {
+// colors: the line's, or for countries combined, each one's, their lines side by side.
+function smallPercentagesGraph({ years, countryDots, markedDot, colors, scaleTop, graphWidth, graphHeight }) {
   const plotLeft = SMALL_GRAPH_SCALE_WIDTH + SMALL_GRAPH_PADDING;
   const plotWidth = graphWidth - SMALL_GRAPH_PADDING - plotLeft;
   const plotHeight = graphHeight - 2 * SMALL_GRAPH_PADDING;
@@ -1917,7 +2323,10 @@ function smallPercentagesGraph({ years, countryDots, markedDot, color, scaleTop,
   ];
   for (const { percentageOf, dash } of lines) {
     const points = countryDots.map(dot => ({ yearIndex: dot.yearIndex, x: xOf(dot.yearIndex), y: yOf(percentageOf(dot)) }));
-    svg.append(svgElement("path", { d: yearByYearPath(points), fill: "none", stroke: color, "stroke-width": SMALL_GRAPH_LINE_WIDTH, "stroke-dasharray": dash.join(" ") }));
+    for (const [turn, color] of colors.entries()) {
+      const offset = (turn - (colors.length - 1) / 2) * SMALL_GRAPH_LINE_WIDTH;
+      svg.append(svgElement("path", { d: yearByYearPath(points), fill: "none", stroke: color, "stroke-width": SMALL_GRAPH_LINE_WIDTH, "stroke-dasharray": dash.join(" "), transform: `translate(0 ${offset})` }));
+    }
   }
   for (const y of [coverageY, benchmarkY]) svg.append(svgElement("circle", { cx: markedX, cy: y, r: SMALL_GRAPH_DOT_RADIUS, fill: FOREGROUND }));
 
@@ -1939,8 +2348,17 @@ function smallPercentagesGraph({ years, countryDots, markedDot, color, scaleTop,
   return graph;
 }
 
-// A short sample of a line in the small graph, "solid" or "dashed", for the division's labels.
-function lineSwatch(color, style) {
+// A short sample of a line in the small graph, "solid" or "dashed", for the division's labels,
+// in each of its colors, one over another.
+function lineSwatch(colors, style) {
+  if (colors.length === 1) return colorSwatch(colors[0], style);
+  const stack = document.createElement("span");
+  stack.className = "swatch-stack";
+  stack.append(...colors.map(color => colorSwatch(color, style)));
+  return stack;
+}
+
+function colorSwatch(color, style) {
   const swatch = document.createElement("span");
   swatch.className = `swatch ${style}`;
   swatch.style.color = color;
@@ -2001,10 +2419,16 @@ function countryPoints(chart, code) {
   const elements = chart.getDatasetMeta(0).data;
   const points = [];
   for (const [index, dot] of chart.data.datasets[0].data.entries()) {
-    if (dot.code !== code) continue;
-    const { x, y } = elements[index];
+    if (!dot.lineCodes.includes(code)) continue;
+    const { x } = elements[index];
+    // For countries just combined, each line starts where it was and closes in on the new
+    // dot (see startJoined). This is how far it still has to go, in gap.
+    let shift = 0;
+    if (dot.lineShifts) shift = dot.lineShifts[code] * dot.lineShiftLeft;
+    let y = elements[index].y;
+    if (shift !== 0) y = chart.scales.y.getPixelForValue(dot.y + shift);
     // Where it's moving into place, as far as it's got (see moveIntoPlace).
-    const lineY = dot.isPastEdge ? chart.scales.y.getPixelForValue(dot.lineGap ?? dot.gap) : y;
+    const lineY = dot.isPastEdge ? chart.scales.y.getPixelForValue((dot.lineGap ?? dot.gap) + shift) : y;
     points.push({ dot, element: elements[index], yearIndex: dot.yearIndex, x, y, lineY });
   }
   return points.sort((a, b) => a.yearIndex - b.yearIndex);
@@ -2034,10 +2458,16 @@ function lineYs(before, point) {
 // break, down into the line under the section and up off the plot; zoomed out, with nothing
 // cut off, it's as it is anywhere else, as it is along the section, and while zooming, in
 // between (see $breakFading).
-function strokeYearByYear(chart, points, color) {
+// code: the country whose line it is. Where it runs with others combined, from one of their
+// dots to the next, it's beside theirs, in the order they're combined in (see
+// SHARED_LINE_WIDTH).
+function strokeYearByYear(chart, points, color, code) {
   const { ctx } = chart;
   const plotArea = multiplesArea(chart);
   const inPlot = new Path2D();
+  // The stretches where this line runs beside the lines of countries it's combined with:
+  // each one's points, and the countries running side by side there.
+  const sideBySideStretches = [];
   const offPlot = new Path2D();
   const unclipped = new Path2D();
   const acrossBreak = [];
@@ -2058,6 +2488,17 @@ function strokeYearByYear(chart, points, color) {
       offPlot.moveTo(before.x, before.lineY);
       offPlot.lineTo(point.x, point.lineY);
       inPlot.moveTo(point.x, point.lineY);
+    } else if (isOnSeveralLines(before.dot) && before.dot.code === point.dot.code) {
+      // Combined both years: drawn below, moved to the side. Continue the stretch this
+      // line is on, or start a new one.
+      const lastStretch = sideBySideStretches.at(-1);
+      const continuesLastStretch = lastStretch && lastStretch.points.at(-1) === before && lastStretch.combinedCode === point.dot.code;
+      if (continuesLastStretch) {
+        lastStretch.points.push(point);
+      } else {
+        sideBySideStretches.push({ combinedCode: point.dot.code, lineCodes: point.dot.lineCodes, points: [before, point] });
+      }
+      inPlot.moveTo(point.x, point.lineY);
     } else {
       inPlot.lineTo(point.x, point.lineY);
     }
@@ -2066,6 +2507,24 @@ function strokeYearByYear(chart, points, color) {
   clipTo(ctx, chart, plotArea.top, plotArea.bottom);
   ctx.strokeStyle = color;
   ctx.stroke(inPlot);
+  // Each stretch beside the others, moved to the side of where one line would run, so that
+  // together they're centered on it. Going along the line, the first country's is on the left.
+  for (const stretch of sideBySideStretches) {
+    const isAnyColored = stretch.lineCodes.some(lineCode => chart.$lineColor(lineCode));
+    const spacing = isAnyColored ? SHARED_LINE_WIDTH : GRAY_SHARED_SPACING;
+    const sideways = sharedOffset(stretch.lineCodes.indexOf(code), stretch.lineCodes.length, spacing);
+    const centerPoints = stretch.points.map(point => ({ x: point.x, y: point.lineY }));
+    const movedPoints = offsetLine(centerPoints, sideways);
+    const path = new Path2D();
+    path.moveTo(movedPoints[0].x, movedPoints[0].y);
+    for (const movedPoint of movedPoints.slice(1)) path.lineTo(movedPoint.x, movedPoint.y);
+    ctx.save();
+    // With any color, every line in the stretch is as wide, gray ones too, so they're even.
+    ctx.lineWidth = isAnyColored ? SHARED_LINE_WIDTH : GRAY_LINE_WIDTH;
+    ctx.lineCap = "butt";
+    ctx.stroke(path);
+    ctx.restore();
+  }
   ctx.strokeStyle = fadingAtEdges(ctx, plotArea, color);
   ctx.stroke(offPlot);
   ctx.restore();
@@ -2094,6 +2553,58 @@ function strokeYearByYear(chart, points, color) {
     ctx.stroke();
     ctx.restore();
   }
+}
+
+// A fill or stroke style for a box: one color, or for combined countries, each one's
+// color in a band, side by side from left to right across the box.
+function sideBySide(ctx, colors, left, width) {
+  if (colors.length === 1) return colors[0];
+  const gradient = ctx.createLinearGradient(left, 0, left + width, 0);
+  for (const [index, color] of colors.entries()) {
+    gradient.addColorStop(index / colors.length, color);
+    gradient.addColorStop((index + 1) / colors.length, color);
+  }
+  return gradient;
+}
+
+// A line through points, moved sideways by a distance in pixels: to the left going along
+// it, or to the right if the distance is less than 0. It stays that far from the line all
+// along, like a lane beside a road.
+function offsetLine(points, distance) {
+  const moved = [];
+  for (const [index, point] of points.entries()) {
+    // Which way is "left" for the segments before and after this point.
+    const leftOfSegments = [];
+    if (index > 0) leftOfSegments.push(leftOf(points[index - 1], point));
+    if (index < points.length - 1) leftOfSegments.push(leftOf(point, points[index + 1]));
+    // At a corner, move halfway between the two, so the lane bends with the road.
+    const direction = averageDirection(leftOfSegments);
+    // At a sharp corner, a bit further, so the lane stays as far from both segments, but
+    // never more than twice as far.
+    const alongFirstSide = direction.x * leftOfSegments[0].x + direction.y * leftOfSegments[0].y;
+    const cornerStretch = Math.min(2, 1 / Math.max(0.5, alongFirstSide));
+    const pixels = distance * cornerStretch;
+    moved.push({ x: point.x + direction.x * pixels, y: point.y + direction.y * pixels });
+  }
+  return moved;
+}
+
+// Which way is left, going from one point to another, as a direction one pixel long.
+function leftOf(from, to) {
+  const length = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+  return { x: (from.y - to.y) / length, y: (to.x - from.x) / length };
+}
+
+// The direction halfway between some directions, one pixel long.
+function averageDirection(directions) {
+  let x = 0;
+  let y = 0;
+  for (const direction of directions) {
+    x += direction.x;
+    y += direction.y;
+  }
+  const length = Math.hypot(x, y) || 1;
+  return { x: x / length, y: y / length };
 }
 
 // A color, "#rrggbb" or "#rrggbbaa", at a fraction of its opacity.
