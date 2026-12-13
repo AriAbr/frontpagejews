@@ -2,14 +2,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { choicesFromUrl, choicesQuery } from "../../static/frontpagejews/choices.js";
+import { choicesFromUrl, choicesQuery, withShownApart, withoutShownApart } from "../../static/frontpagejews/choices.js";
 import { siteData } from "../../tests/js/site-data.js";
 
 const data = siteData([{}]);
 
 describe("choicesFromUrl", () => {
   test("uses data.json's default benchmark, and every outlet, by default", () => {
-    assert.deepEqual(choicesFromUrl("", data), { selectedOutlets: ["nyt", "fox", "bbc"], benchmark: "composite", pickedCountries: null });
+    assert.deepEqual(choicesFromUrl("", data), { selectedOutlets: ["nyt", "fox", "bbc"], benchmark: "composite", pickedCountries: null, shownApart: [] });
   });
 
   test("takes the outlets and benchmark given", () => {
@@ -17,6 +17,7 @@ describe("choicesFromUrl", () => {
       selectedOutlets: ["bbc"],
       benchmark: "gdp",
       pickedCountries: ["RUS", "GBR"],
+      shownApart: [],
     });
   });
 
@@ -41,11 +42,17 @@ describe("choicesFromUrl", () => {
   test("leaves out unknown countries, the focus, and repeats", () => {
     assert.deepEqual(choicesFromUrl("?countries=RUS,XYZ,ISR,RUS,CHN", data).pickedCountries, ["RUS", "CHN"]);
   });
+
+  test("takes the countries shown apart, in groups of two or more known ones", () => {
+    const { shownApart } = choicesFromUrl("?apart=UKR+RUS,XYZ+ISR", data);
+
+    assert.deepEqual(shownApart, [["RUS", "UKR"]]);
+  });
 });
 
 describe("choicesQuery", () => {
   test("gives the choices back to choicesFromUrl unchanged", () => {
-    const choices = { selectedOutlets: ["bbc"], benchmark: "gdp", pickedCountries: ["RUS", "GBR"] };
+    const choices = { selectedOutlets: ["bbc"], benchmark: "gdp", pickedCountries: ["RUS", "GBR"], shownApart: [["RUS", "UKR"]] };
 
     assert.deepEqual(choicesFromUrl(choicesQuery(choices, data), data), choices);
   });
@@ -54,6 +61,12 @@ describe("choicesQuery", () => {
     const choices = { selectedOutlets: ["bbc"], benchmark: "gdp", pickedCountries: ["RUS", "GBR"] };
 
     assert.equal(choicesQuery(choices, data), "?by=gdp&outlet=bbc&countries=RUS,GBR");
+  });
+
+  test("writes the countries shown apart as a readable list", () => {
+    const choices = { selectedOutlets: ["bbc"], benchmark: "gdp", pickedCountries: null, shownApart: [["RUS", "UKR"], ["CHN", "GBR"]] };
+
+    assert.equal(choicesQuery(choices, data), "?by=gdp&outlet=bbc&apart=RUS+UKR,CHN+GBR");
   });
 
   test("leaves the countries out until some are picked", () => {
@@ -65,5 +78,18 @@ describe("choicesQuery", () => {
 
     assert.equal(choicesQuery({ selectedOutlets: allOutlets, benchmark: "composite", pickedCountries: null }, data), "?");
     assert.equal(choicesQuery({ selectedOutlets: allOutlets, benchmark: "composite", pickedCountries: ["RUS"] }, data), "?countries=RUS");
+  });
+});
+
+describe("withShownApart", () => {
+  test("adds the countries, once", () => {
+    assert.deepEqual(withShownApart([["CHN", "GBR"]], ["UKR", "RUS"]), [["CHN", "GBR"], ["RUS", "UKR"]]);
+    assert.deepEqual(withShownApart([["RUS", "UKR"]], ["UKR", "RUS"]), [["RUS", "UKR"]]);
+  });
+});
+
+describe("withoutShownApart", () => {
+  test("takes the countries out", () => {
+    assert.deepEqual(withoutShownApart([["CHN", "GBR"], ["RUS", "UKR"]], ["UKR", "RUS"]), [["CHN", "GBR"]]);
   });
 });

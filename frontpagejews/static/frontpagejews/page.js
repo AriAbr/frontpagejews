@@ -9,7 +9,7 @@
 // way.
 import { BENCHMARK_DISPLAY_SETTINGS } from "./benchmark-display-settings.js";
 import { countryName, measuresByYear } from "./chart-data.js";
-import { choicesFromUrl, choicesQuery } from "./choices.js";
+import { choicesFromUrl, choicesQuery, withShownApart, withoutShownApart } from "./choices.js";
 import { setUpControls } from "./controls.js";
 import { startNextDrawing } from "./drawing.js";
 import { LAST_MONTHS, timeAgo } from "./formats.js";
@@ -98,9 +98,9 @@ function followChoicesInPlace() {
 // Everything a drawing needs, worked out before anything on the page changes:
 // the choices, and the data.
 async function prepareChoices(queryString) {
-  const { selectedOutlets, benchmark, pickedCountries } = choicesFromUrl(queryString, siteData);
+  const { selectedOutlets, benchmark, pickedCountries, shownApart } = choicesFromUrl(queryString, siteData);
   const focus = { code: siteData.focus, name: countryName(siteData, siteData.focus) };
-  return { data: siteData, selectedOutlets, benchmark, pickedCountries, focus };
+  return { data: siteData, selectedOutlets, benchmark, pickedCountries, shownApart, focus };
 }
 
 // Puts the drawn parts back as the server sent them, and lets go of what the
@@ -115,18 +115,29 @@ function clearDrawing() {
 
 // Fills in the page for the prepared choices: its text, the controls and
 // summary bar, then the chart, or the note that there's no data.
-function draw({ data, selectedOutlets, benchmark, pickedCountries, focus }) {
+function draw({ data, selectedOutlets, benchmark, pickedCountries, shownApart, focus }) {
   const benchmarkDisplaySettings = BENCHMARK_DISPLAY_SETTINGS[benchmark];
   for (const span of document.querySelectorAll(".benchmark-noun")) span.textContent = benchmarkDisplaySettings.noun;
-  const { showPickedCountries } = setUpControls({ data, selectedOutlets, benchmark, pickedCountries, choose });
+  const { showPickedCountries } = setUpControls({ data, selectedOutlets, benchmark, pickedCountries, shownApart, choose });
+  // The countries picked on the chart, as they change.
+  let picked = pickedCountries;
   // Picking countries on the chart changes the address in place, as a change to the view
   // there is rather than a new one to go back from.
   const pickCountries = countries => {
-    const queryString = choicesQuery({ selectedOutlets, benchmark, pickedCountries: countries }, data);
+    picked = countries;
+    const queryString = choicesQuery({ selectedOutlets, benchmark, pickedCountries: countries, shownApart }, data);
     history.replaceState(null, "", location.pathname + queryString + location.hash);
     queryDrawn = location.search;
     showPickedCountries(countries);
   };
+  // Showing countries apart, or combining them again, changes the numbers, so it's a new
+  // view, like another choice.
+  const chooseShownApart = changedShownApart => {
+    const choices = { selectedOutlets, benchmark, pickedCountries: picked, shownApart: changedShownApart };
+    choose(choicesQuery(choices, data));
+  };
+  const showApart = members => chooseShownApart(withShownApart(shownApart, members));
+  const combineAgain = members => chooseShownApart(withoutShownApart(shownApart, members));
   drawSummaryBar({ benchmarkDisplaySettings, selectedOutlets, outletCount: Object.keys(data.outlets).length });
 
   // In case a change of choice before this one failed to load.
@@ -136,8 +147,9 @@ function draw({ data, selectedOutlets, benchmark, pickedCountries, focus }) {
   document.getElementById("no-data").hidden = hasData;
   if (!hasData) return;
   document.getElementById("charts").classList.remove("loading");
-  const years = measuresByYear(data, selectedOutlets, benchmark, LAST_MONTHS);
-  drawGapsDotsChart({ years, names: data.names, benchmarkDisplaySettings, focus, pickedCountries, pickCountries });
+  const years = measuresByYear(data, selectedOutlets, benchmark, LAST_MONTHS, shownApart);
+  const combining = { shownApart, showApart, combineAgain };
+  drawGapsDotsChart({ years, names: data.names, benchmarkDisplaySettings, focus, pickedCountries, pickCountries, combining });
 }
 
 // A dropped connection, as on a phone switching networks, gets a couple more

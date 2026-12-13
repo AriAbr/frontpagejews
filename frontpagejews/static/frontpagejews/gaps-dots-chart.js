@@ -266,6 +266,10 @@ let startingColors = new Map();
 // The panel's dot's country and year, {code, year}, so it's kept when another choice
 // changes. Null until a dot's been hovered.
 let keptPanelDot = null;
+// Showing countries apart, or combining them again, draws the page again, controls and all.
+// The group whose button did it, "RUS+UKR", so the next drawing opens the countries again,
+// with the focus on that group's new button, or null.
+let groupToRefocus = null;
 // Whether the calculation under the chart is unfolded, kept from dot to dot and when a
 // choice changes.
 let isCalculationOpen = false;
@@ -281,7 +285,9 @@ const MOVE_MS = 500;
 // pickedCountries: the codes of the countries the visitor's given a color, besides the focus,
 // or null until they have, to start with the chart's own (see highlightedColors).
 // pickCountries: called with them whenever the visitor changes them.
-export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focus, pickedCountries, pickCountries }) {
+// combining: the groups of countries the visitor has shown apart, shownApart, and
+// showApart and combineAgain, each called with a group's members (see page.js).
+export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focus, pickedCountries, pickCountries, combining }) {
   const canvas = document.getElementById("gaps-dots-chart");
   Chart.getChart(canvas)?.destroy();
   let hoveredCode = null;
@@ -646,7 +652,9 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     clearTimeout(settleTimer);
     clearTimeout(letGoTimer);
     hasPointerMoved = event.movementX !== 0 || event.movementY !== 0;
-    hoverName(event.target.closest(".country-name")?.dataset.code ?? null);
+    // A name, or a row of countries combined.
+    const hoveredElement = event.target.closest(".country-name, .combined-list li[data-code]");
+    hoverName(hoveredElement?.dataset.code ?? null);
   });
   namesElement.addEventListener("pointerleave", event => {
     if (event.pointerType !== "touch") letGoSoon();
@@ -704,10 +712,12 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     },
     { signal: drawingSignal() },
   );
-  showPinned();
   showCursor();
   drawSentenceAndPanel();
   showCutoffNote(benchmarkDisplaySettings);
+  // Under the cutoff note, which is about the names over it.
+  drawCombinedCountries();
+  showPinned();
   setUpCountriesDropdown({ onResize: showPickedInToggle });
   showZoomButton();
 
@@ -722,7 +732,13 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     // Its dots, and the dots on its line in years it's combined. For combined countries
     // ("RUS+UKR", from a name at the end of the lines), the first one's line.
     const line = membersOf(code)[0];
-    const countryDots = dots.filter(dot => dot.code === code || dot.lineCodes.includes(line));
+    const isCombined = membersOf(code).length > 1;
+    let countryDots;
+    if (isCombined) {
+      countryDots = dots.filter(dot => dot.code === code);
+    } else {
+      countryDots = dots.filter(dot => dot.code === code || dot.lineCodes.includes(line));
+    }
     if (countryDots.length === 0) return;
     hoverDot(countryDots.reduce((a, b) => (yearsFromPanel(b) < yearsFromPanel(a) ? b : a)), line);
   }
@@ -1122,6 +1138,88 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     return name;
   }
 
+  // Under the names to pick, the countries combined, each with when, and a button to show
+  // them apart. Then those the visitor has shown apart, to combine again.
+  function drawCombinedCountries() {
+    const list = document.createElement("ul");
+    list.className = "combined-list";
+    const membersByCombinedCode = combinedGroupsOnChart();
+    for (const [combinedCode, members] of Object.entries(membersByCombinedCode)) {
+      const description = `Combined ${yearsCombined(combinedCode)}`;
+      const item = combinedItem(members, description, "Show apart", () => {
+        groupToRefocus = members.join("+");
+        combining.showApart(members);
+      });
+      // To point at them on the chart, as a name does.
+      item.dataset.code = combinedCode;
+      list.append(item);
+    }
+    for (const members of combining.shownApart) {
+      const item = combinedItem(members, "Shown apart by you", "Combine again", () => {
+        groupToRefocus = members.join("+");
+        combining.combineAgain(members);
+      });
+      list.append(item);
+    }
+    if (list.children.length === 0) return;
+
+    const section = document.createElement("div");
+    section.className = "combined-countries";
+    const heading = document.createElement("h3");
+    heading.textContent = "Combined countries";
+    section.append(heading, list);
+    document.getElementById("gaps-dots-countries").append(section);
+  }
+
+  // A row for countries combined, or shown apart: a stroke of each one's line, side by side
+  // as on the chart, their names, under them what's become of them, and a button.
+  function combinedItem(members, description, buttonLabel, onClick) {
+    const glyph = document.createElement("span");
+    glyph.className = "ribbon-glyph";
+    glyph.setAttribute("aria-hidden", "true");
+    for (const code of members) {
+      const stroke = document.createElement("span");
+      stroke.dataset.colorOf = code;
+      glyph.append(stroke);
+    }
+
+    const groupName = document.createElement("span");
+    groupName.className = "group-name";
+    for (const [index, code] of members.entries()) {
+      if (index > 0) groupName.append(" + ");
+      const name = nameInColor(code);
+      name.dataset.colorOf = code;
+      groupName.append(name);
+    }
+
+    const when = document.createElement("span");
+    when.className = "group-description";
+    when.textContent = description;
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = buttonLabel;
+    button.addEventListener("click", onClick);
+
+    const item = document.createElement("li");
+    item.dataset.members = members.join("+");
+    item.append(glyph, groupName, when, button);
+    return item;
+  }
+
+  // The colors in the rows for countries combined, as they are now: they change as countries
+  // are picked, while the rows stay. Without a color, a stroke is the lone dots' gray, and a
+  // name is the text's color.
+  function showCombinedColors() {
+    const namesElement = document.getElementById("gaps-dots-countries");
+    for (const element of namesElement.querySelectorAll("[data-color-of]")) {
+      const code = element.dataset.colorOf;
+      const isStroke = element.matches(".ribbon-glyph span");
+      const colorWithout = isStroke ? LONE_DOT_COLOR : FOREGROUND;
+      element.style.setProperty("--country-color", pinned.get(code) ?? colorWithout);
+    }
+  }
+
   // Two combined countries' coverage as two circles, each as big as its coverage,
   // overlapping as much as their articles mention both.
   function overlapPicture(dot) {
@@ -1369,6 +1467,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
       if (color) button.style.setProperty("--country-color", color);
       else button.style.removeProperty("--country-color");
     }
+    showCombinedColors();
     showPickedInToggle();
   }
 
@@ -1436,6 +1535,16 @@ function setUpCountriesDropdown({ onResize }) {
   doneButton.textContent = "Done";
   doneButton.addEventListener("click", closeToToggle);
   panel.append(doneButton);
+
+  // Open again after showing countries apart or combining them again, with the focus back
+  // on their row: its button is now the other one. If their row is gone, on Done.
+  if (groupToRefocus !== null) {
+    setOpen(true);
+    const row = panel.querySelector(`[data-members="${groupToRefocus}"]`);
+    const buttonToFocus = row?.querySelector("button") ?? doneButton;
+    buttonToFocus.focus({ preventScroll: true });
+    groupToRefocus = null;
+  }
 
   toggle.addEventListener("click", () => setOpen(panel.hidden));
   dropdown.addEventListener("keydown", event => {
