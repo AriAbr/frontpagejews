@@ -510,6 +510,7 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border
    and in sight while they're scrolled through. */
 #gaps-dots-countries .combine-bar { grid-column: 1 / -1; position: sticky; z-index: 1; top: var(--summary-bar-height, 0px);
                                     margin: -6px -14px 0; padding: 6px 14px; background: var(--bg); color: var(--fg); font-size: 0.9rem; line-height: 1.3; }
+#gaps-dots-countries .combine-bar .split-note { display: block; color: var(--muted); font-size: 0.8rem; }
 /* Where Done is, which they stand in for, and at the bottom of the window while the names go
    on past it. */
 #gaps-dots-countries.is-picking .done { display: none; }

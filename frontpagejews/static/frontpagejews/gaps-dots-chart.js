@@ -338,6 +338,9 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
         // How much of each combined country's coverage mentions another of them:
         // { RUS: 0.77, UKR: 0.88 }, or null for a single country.
         sharedPercentageByCountry: country.sharedPercentageByCountry ?? null,
+        // For countries the visitor combined, the pairs that split up, which would
+        // have been combined: [["RUS", "UKR"]].
+        automaticPairsSplit: country.automaticPairsSplit ?? [],
         name: country.name,
         nameInSentence: country.nameInSentence,
         year: year.year,
@@ -1212,8 +1215,29 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     return name;
   }
 
+  // The pairs that would be combined, but the visitor split up by combining one of them
+  // with other countries, each once, by code, with how: { "RUS+UKR": ["Russia with China"] }.
+  function splitPairsOnChart() {
+    const howSplitByPairCode = {};
+    for (const dot of dots) {
+      for (const pair of dot.automaticPairsSplit) {
+        const pairCode = pair.join("+");
+        const howSplit = howSplitByPairCode[pairCode] ?? [];
+        for (const code of pair) {
+          if (!dot.members.includes(code)) continue;
+          const others = dot.members.filter(member => member !== code);
+          const otherNames = others.map(member => names[member] ?? member);
+          const how = `${names[code] ?? code} with ${listInSentence(otherNames)}`;
+          if (!howSplit.includes(how)) howSplit.push(how);
+        }
+        howSplitByPairCode[pairCode] = howSplit;
+      }
+    }
+    return howSplitByPairCode;
+  }
+
   // Under the names to pick, the countries combined, each with when, and a button to show
-  // them apart. Then those the visitor has shown apart, to combine again.
+  // them apart. Then those the visitor has split up or shown apart, these to combine again.
   function drawCombinedCountries() {
     const list = document.createElement("ul");
     list.className = "combined-list";
@@ -1234,6 +1258,12 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
       // To point at them on the chart, as a name does.
       item.dataset.code = combinedCode;
       list.append(item);
+    }
+    // Those the visitor split up, combining one of them with others. To combine them
+    // again, the visitor shows those apart.
+    for (const [pairCode, howSplit] of Object.entries(splitPairsOnChart())) {
+      const description = `Shown apart, as you combined ${listInSentence(howSplit)}`;
+      list.append(combinedItem(membersOf(pairCode), description));
     }
     for (const members of combining.shownApart) {
       const item = combinedItem(members, "Shown apart by you", "Combine again", () => {
@@ -1352,12 +1382,37 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     // with Russia already, picks Russia too.
     const pickedLines = new Set(combinePicks.map(lineOf));
     if (pickedLines.size === 1) instruction.append(" with…");
+    // Under it, those this would split from countries they're combined with already.
+    for (const splitNote of splitNotesForPicks()) instruction.append(splitNote);
     combineButton.disabled = pickedLines.size < 2;
     if (combinePicks.length > 2) {
       combineButton.textContent = `Combine ${combinePicks.length} countries`;
     } else {
       combineButton.textContent = "Combine";
     }
+  }
+
+  // For each group combined automatically with only some of its countries picked, a note
+  // that combining them splits it up: "Russia is combined with Ukraine since 2022, and
+  // will be shown apart."
+  function splitNotesForPicks() {
+    const automaticGroups = withoutVisitorGroups(combinedGroupsOnChart());
+    const splitNotes = [];
+    for (const [combinedCode, members] of Object.entries(automaticGroups)) {
+      const pickedMembers = members.filter(code => combinePicks.includes(code));
+      const isSplit = pickedMembers.length > 0 && pickedMembers.length < members.length;
+      if (!isSplit) continue;
+      const otherMembers = members.filter(code => !combinePicks.includes(code));
+      const pickedNames = listInSentence(pickedMembers.map(code => names[code] ?? code));
+      const otherNames = listInSentence(otherMembers.map(code => names[code] ?? code));
+      const verb = pickedMembers.length === 1 ? "is" : "are";
+      const years = yearsCombined(combinedCode);
+      const splitNote = document.createElement("span");
+      splitNote.className = "split-note";
+      splitNote.textContent = `${pickedNames} ${verb} combined with ${otherNames} ${years}, and will be shown apart.`;
+      splitNotes.push(splitNote);
+    }
+    return splitNotes;
   }
 
   // Picks a country to combine, or unpicks it, with any the visitor combined it with
@@ -1384,8 +1439,8 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   }
 
   // A row for countries combined, or shown apart: a stroke of each one's line, side by side
-  // as on the chart, their names, under them what's become of them, and a button.
-  function combinedItem(members, description, buttonLabel, onClick) {
+  // as on the chart, their names, under them what's become of them, and a button, if any.
+  function combinedItem(members, description, buttonLabel = null, onClick = null) {
     const glyph = document.createElement("span");
     glyph.className = "ribbon-glyph";
     glyph.setAttribute("aria-hidden", "true");
@@ -1408,14 +1463,16 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     when.className = "group-description";
     when.textContent = description;
 
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = buttonLabel;
-    button.addEventListener("click", onClick);
-
     const item = document.createElement("li");
     item.dataset.members = members.join("+");
-    item.append(glyph, groupName, when, button);
+    item.append(glyph, groupName, when);
+    if (buttonLabel) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = buttonLabel;
+      button.addEventListener("click", onClick);
+      item.append(button);
+    }
     return item;
   }
 

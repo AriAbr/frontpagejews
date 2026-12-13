@@ -70,8 +70,8 @@ export function countryNameInSentence(data, code) {
 // they've shown apart and the groups they've combined, and for those,
 // country-sets.json, as data.json only has what combining automatically needs.
 // Combined countries' measures also have their members, each member's name as it
-// goes in a sentence, so the page can color each name, and whether the visitor
-// combined them.
+// goes in a sentence, so the page can color each name, whether the visitor
+// combined them, and the pairs that split up (see combinedGroups).
 export function measuresByYear(data, selectedOutlets, benchmark, lastMonthsName, combining = NO_COMBINING) {
   const { shownApart, combinedByVisitor, countrySets } = combining;
   const years = [];
@@ -98,6 +98,7 @@ export function measuresByYear(data, selectedOutlets, benchmark, lastMonthsName,
       measure.memberNamesInSentence = members.map(code => countryNameInSentence(data, code));
       measure.sharedPercentageByCountry = group.sharedPercentageByCountry;
       measure.isCombinedByVisitor = group.isCombinedByVisitor;
+      measure.automaticPairsSplit = group.automaticPairsSplit;
     }
     years.push({ year: period.year ?? lastMonthsName, measures, compositeParts });
   }
@@ -113,6 +114,9 @@ export function measuresByYear(data, selectedOutlets, benchmark, lastMonthsName,
 // Ukraine and Ukraine with Belarus, all three are one group. That leaves out the
 // countries the visitor has combined, and groups the visitor has shown apart:
 // shownApart, [["RUS", "UKR"]], none of whose countries are combined with each other.
+// Each group the visitor combined also has the pairs it split up, which would have
+// been combined automatically: combining China with Russia splits Russia from Ukraine,
+// automaticPairsSplit: [["RUS", "UKR"]]. Other groups have none.
 function combinedGroups(period, sharedMentionsByOutlet, selectedOutlets, { shownApart, combinedByVisitor }) {
   const outletsWithData = selectedOutlets.filter(slug => period.mentions_by_outlet[slug]);
   const mentionsByCountry = addedUpOverOutlets(period.mentions_by_outlet, outletsWithData);
@@ -120,34 +124,48 @@ function combinedGroups(period, sharedMentionsByOutlet, selectedOutlets, { shown
   const sharedMentionsByPair = mentionsByCountryPair(sharedMentionsByCountrySet);
 
   const visitorGroups = [];
-  const combinedByVisitorThisYear = new Set();
+  const visitorGroupByCountry = {};
   for (const members of combinedByVisitor) {
     const mentionedMembers = members.filter(code => mentionsByCountry[code] > 0);
     if (mentionedMembers.length < 2) continue;
-    visitorGroups.push(mentionedMembers);
-    for (const code of mentionedMembers) combinedByVisitorThisYear.add(code);
+    const visitorGroup = { members: mentionedMembers, automaticPairsSplit: [] };
+    visitorGroups.push(visitorGroup);
+    for (const code of mentionedMembers) visitorGroupByCountry[code] = visitorGroup;
   }
 
   const groups = [];
   for (const [pairKey, sharedCount] of Object.entries(sharedMentionsByPair)) {
     const [country, otherCountry] = pairKey.split(",");
-    const isEitherCombinedByVisitor = combinedByVisitorThisYear.has(country) || combinedByVisitorThisYear.has(otherCountry);
-    if (isEitherCombinedByVisitor) continue;
     const isMostOfCountryCoverage = sharedCount >= MOST_OF_EACH * mentionsByCountry[country];
     const isMostOfOtherCountryCoverage = sharedCount >= MOST_OF_EACH * mentionsByCountry[otherCountry];
     const isShownApart = shownApart.some(members => members.includes(country) && members.includes(otherCountry));
-    if (isMostOfCountryCoverage && isMostOfOtherCountryCoverage && !isShownApart) addPair(groups, country, otherCountry);
+    const isCombinable = isMostOfCountryCoverage && isMostOfOtherCountryCoverage && !isShownApart;
+    if (!isCombinable) continue;
+
+    const visitorGroupOfCountry = visitorGroupByCountry[country];
+    const visitorGroupOfOtherCountry = visitorGroupByCountry[otherCountry];
+    if (!visitorGroupOfCountry && !visitorGroupOfOtherCountry) {
+      addPair(groups, country, otherCountry);
+      continue;
+    }
+    // Both in one group the visitor combined, so together anyway.
+    if (visitorGroupOfCountry === visitorGroupOfOtherCountry) continue;
+    // Split up by the visitor combining one of them with other countries, for the page
+    // to say so.
+    for (const visitorGroup of [visitorGroupOfCountry, visitorGroupOfOtherCountry]) {
+      visitorGroup?.automaticPairsSplit.push([country, otherCountry]);
+    }
   }
 
   const groupsWithPercentages = [];
-  for (const groupCodes of visitorGroups) {
-    const sharedPercentageByCountry = sharedPercentagesOf(groupCodes, mentionsByCountry, sharedMentionsByCountrySet);
-    groupsWithPercentages.push({ members: groupCodes, sharedPercentageByCountry, isCombinedByVisitor: true });
+  for (const { members, automaticPairsSplit } of visitorGroups) {
+    const sharedPercentageByCountry = sharedPercentagesOf(members, mentionsByCountry, sharedMentionsByCountrySet);
+    groupsWithPercentages.push({ members, sharedPercentageByCountry, isCombinedByVisitor: true, automaticPairsSplit });
   }
   for (const groupCodes of groups) {
     groupCodes.sort();
     const sharedPercentageByCountry = sharedPercentagesOf(groupCodes, mentionsByCountry, sharedMentionsByCountrySet);
-    groupsWithPercentages.push({ members: groupCodes, sharedPercentageByCountry, isCombinedByVisitor: false });
+    groupsWithPercentages.push({ members: groupCodes, sharedPercentageByCountry, isCombinedByVisitor: false, automaticPairsSplit: [] });
   }
   return groupsWithPercentages;
 }

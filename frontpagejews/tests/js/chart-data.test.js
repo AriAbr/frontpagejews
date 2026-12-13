@@ -178,8 +178,19 @@ describe("measuresByYear, combining countries", () => {
     // 30 + 40 - 10 = 60 articles, of 90 mentions in all.
     assert.equal(combined.mentionsPercentage, 60 / 90);
     assert.equal(combined.isCombinedByVisitor, true);
-    // Russia is no longer combined with Ukraine automatically.
+    // Russia is no longer combined with Ukraine automatically, and China and Russia say so.
     assert.deepEqual(year.measures.map(country => country.code).sort(), ["CHN+RUS", "UKR"]);
+    assert.deepEqual(combined.automaticPairsSplit, [["RUS", "UKR"]]);
+  });
+
+  test("splits no pair when the visitor combines both of its countries", () => {
+    const countrySets = { periods: [{ shared_mentions_by_outlet: { bbc: { "CHN,RUS,UKR": 10, "RUS,UKR": 15 } } }] };
+    const combining = { ...NO_COMBINING, combinedByVisitor: [["CHN", "RUS", "UKR"]], countrySets };
+
+    const [year] = measuresByYear(data, ["bbc"], "population", LAST_MONTHS, combining);
+
+    const combined = year.measures.find(country => country.code === "CHN+RUS+UKR");
+    assert.deepEqual(combined.automaticPairsSplit, []);
   });
 
   test("leaves countries apart when only one's coverage mostly mentions the other", () => {
