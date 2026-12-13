@@ -343,6 +343,22 @@ def describe_build_site():
         assert (out / "static" / "frontpagejews" / "page.js").exists()
         assert not (out / "static" / "admin").exists()
 
+    def test_links_to_the_scripts_by_hashed_names(tmp_path):
+        cache_empty_histories("2025")
+        cache_day("2025-09-22", {"abcnews.go.com": {"ISR": 10}})
+        out = tmp_path / "build"
+
+        call_command("build_site", out=out, stdout=io.StringIO())
+
+        page = (out / "index.html").read_text()
+        hashed_page_scripts = list((out / "static" / "frontpagejews").glob("page.*.js"))
+        assert len(hashed_page_scripts) == 1
+        hashed_page_script = hashed_page_scripts[0]
+        assert f'src="/static/frontpagejews/{hashed_page_script.name}"' in page
+        assert 'src="/static/frontpagejews/page.js"' not in page
+        # Its imports point at the other scripts' hashed names too.
+        assert 'from "./formats.js"' not in hashed_page_script.read_text()
+
     def test_writes_the_files_crawlers_look_for_at_the_root(tmp_path):
         cache_day("2026-09-22", {"abcnews.go.com": {"ISR": 1}})
         cache_history("population", {"2026": {}})
