@@ -1616,7 +1616,10 @@ const panelDotLabel = {
     const height = lines.length * DOT_LABEL_LINE_HEIGHT + 2 * DOT_LABEL_PADDING;
     // Not over the axis, where the chart's cut off (see pinnedAxis).
     const leftmost = axisWidth(chart) + 1;
-    const left = Math.min(Math.max(leftmost, element.x - width / 2), chart.width - width - 1);
+    // Nor over the names at the lines' ends, to the right of the last year's dots.
+    const namesLeft = Math.max(...chart.$endLabels.map(label => label.x));
+    const rightmost = Number.isFinite(namesLeft) ? namesLeft - END_LABEL_GAP : chart.width - 1;
+    const left = Math.min(Math.max(leftmost, element.x - width / 2), rightmost - width);
     // From the dot's full size, even while it's still growing, so the label doesn't move, or
     // change sides, as it does.
     const radius = dot.isPastEdge ? EDGE_ARROW_LENGTH / 2 : PINNED_DOT_RADIUS + HOVER_GROWTH;
@@ -1645,8 +1648,8 @@ function panelDotElement(chart) {
 }
 
 // Which of two places, over or under the dot, its label goes: where there's room
-// and it covers less of the colored countries' lines and the expected line, or else
-// over it. The country's own line counts double, since the pointer's likely to follow
+// and it covers less of the colored countries' lines, their names and the expected line, or
+// else over it. The country's own line counts double, since the pointer's likely to follow
 // it next.
 function labelTop(chart, code, { left, width, height, over, under }) {
   if (over < 0) return under;
@@ -1658,6 +1661,13 @@ function labelTop(chart, code, { left, width, height, over, under }) {
     let total = lineCovered(chart, code, box);
     for (const coloredCode of coloredCodes) total += lineCovered(chart, coloredCode, box);
     const isOverExpectedLine = expectedY >= top && expectedY <= top + height;
+    // Hiding another country's name is as bad as hiding a year of its line.
+    for (const label of chart.$endLabels ?? []) {
+      if (label.dot === chart.$panelDot) continue;
+      const labelHeight = label.lines.length * END_LABEL_SPACING;
+      const isOverLabel = left + width > label.x && top < label.y + labelHeight / 2 && top + height > label.y - labelHeight / 2;
+      if (isOverLabel) total += POINTS_PER_YEAR;
+    }
     return total + (isOverExpectedLine ? POINTS_PER_YEAR : 0);
   };
   return covered(under) < covered(over) ? under : over;
