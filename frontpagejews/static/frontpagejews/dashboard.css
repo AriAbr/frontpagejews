@@ -270,12 +270,15 @@ h2 { font-size: 1.1rem; margin: 40px 0 4px; }
 /* The dropdowns' chevron, upside down once it's unfolded. */
 .calculation-toggle::after { content: ""; position: relative; display: inline-block; width: 10px; height: 6px; margin-left: 8px; vertical-align: 2px; background: var(--chevron) no-repeat center; }
 .calculation-toggle[aria-expanded="true"]::after { transform: rotate(180deg); }
-/* The calculation's button, and for countries combined, why, on one line, cut off where
-   there's no room (it's in its title). */
+/* The calculation's button, and for countries combined, why, beside it. */
 #gaps-dots-panel .panel-toggles { grid-column: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
-#gaps-dots-panel .combined-reason { min-width: 0; display: flex; align-items: center; }
+/* Two lines high, so the panel is as tall whatever the note says, and it's never cut off. */
+#gaps-dots-panel .combined-reason { min-width: 0; min-height: calc(2 * 1.4em); display: flex; align-items: center; }
 #gaps-dots-panel .overlap-picture { flex: none; margin-left: 10px; }
-#gaps-dots-panel .combined-note { min-width: 0; margin: 0 0 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#gaps-dots-panel .combined-note { min-width: 0; margin: 0 0 0 8px; line-height: 1.4; }
+/* At the end of the note, in one piece. */
+#gaps-dots-panel .show-apart { margin-left: 2px; padding: 0; font: inherit; white-space: nowrap; color: var(--fg); background: none; border: 0;
+                                   text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 /* A country's name in its color, or the text color without one. */
 .country-in-color { color: color-mix(in srgb, var(--country-color) 75%, var(--fg)); font-weight: 600; white-space: nowrap; }
 #gaps-dots-panel .step-button:hover:enabled { background: var(--border); }
@@ -334,15 +337,17 @@ h2 { font-size: 1.1rem; margin: 40px 0 4px; }
   /* The result's label can run under the "÷", so the division's no wider than its column. */
   #gaps-dots-panel .composite-parts + .division .gap-equation { grid-template-columns: minmax(0, 1fr) repeat(3, auto); }
   #gaps-dots-panel .composite-parts + .division .label { margin-right: 0; }
-  /* Why countries are combined, not beside the arrows, where it doesn't fit: on a line of its
-     own over them, across the panel, under the chart it's about. Two lines of it at most, and
-     as tall with one, so moving between dots doesn't move the page. */
+}
+/* Why countries are combined, not beside the arrows, where it would wrap past two lines: on a
+   line of its own over them, across the panel, under the chart it's about. Two lines high
+   even with fewer, so moving between dots doesn't move the page. */
+@media (max-width: 799px) {
   #gaps-dots-panel .panel-toggles { display: contents; }
   #gaps-dots-panel .combined-reason { grid-row: 1; grid-column: 1 / -1; min-height: calc(2 * 1.3 * 0.75rem); margin-bottom: 4px; }
   #gaps-dots-panel :is(.calculation-toggle, .step-button) { grid-row: 2; }
   #gaps-dots-panel .calculation { grid-row: 3; }
   #gaps-dots-panel .overlap-picture { margin-left: 0; }
-  #gaps-dots-panel .combined-note { white-space: normal; font-size: 0.75rem; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  #gaps-dots-panel .combined-note { font-size: 0.75rem; line-height: 1.3; }
 }
 @media (max-width: 379px) {
   #gaps-dots-panel :is(.composite-parts, .composite-parts + .division .gap-equation > :not(.operator)) { font-size: 0.8125rem; }
@@ -477,7 +482,7 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border
 #gaps-dots-countries :is(h3, ul) { grid-column: 1 / -1; }
 #gaps-dots-countries ul { columns: 3; column-gap: 8px; margin: 0 -6px; padding: 0; list-style: none; }
 #gaps-dots-countries li { break-inside: avoid; }
-#gaps-dots-countries .note { margin: 0; font-size: 0.75rem; line-height: 1.4; color: var(--muted); }
+#gaps-dots-countries .note { grid-column: 1 / -1; margin: -6px 0 0; font-size: 0.75rem; line-height: 1.4; color: var(--muted); }
 /* Under the names: the countries combined, and those the visitor has shown apart. */
 #gaps-dots-countries .combined-countries { grid-column: 1 / -1; display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 0.85rem; }
 #gaps-dots-countries .combined-list { columns: auto; display: grid; gap: 2px; }
@@ -494,8 +499,35 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border
 #gaps-dots-countries .combined-list button { grid-area: button; margin-left: auto; padding: 1px 10px; font: inherit; font-size: 0.8rem; color: var(--fg); background: none;
                                              border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
 #gaps-dots-countries .combined-list button:hover { background: var(--border); }
-/* Done on the right, under the countries combined as beside the note without them. */
-#gaps-dots-countries .combined-countries ~ .done { grid-column: 2; }
+/* Done on the right, at the bottom. */
+#gaps-dots-countries .done { grid-column: 2; }
+#gaps-dots-countries .combine-picker button { padding: 1px 10px; font: inherit; font-size: 0.8rem; color: var(--fg); background: none;
+                                              border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+#gaps-dots-countries .combine-picker button:hover { background: var(--border); }
+/* Hidden while picking countries to combine: the heading, and the button to start. */
+#gaps-dots-countries [hidden] { display: none; }
+/* Picking countries to combine: which are picked, over the names, in place of their heading,
+   and in sight while they're scrolled through. */
+#gaps-dots-countries .combine-bar { grid-column: 1 / -1; position: sticky; z-index: 1; top: var(--summary-bar-height, 0px);
+                                    margin: -6px -14px 0; padding: 6px 14px; background: var(--bg); color: var(--fg); font-size: 0.9rem; line-height: 1.3; }
+/* Where Done is, which they stand in for, and at the bottom of the window while the names go
+   on past it. */
+#gaps-dots-countries.is-picking .done { display: none; }
+#gaps-dots-countries .combine-actions { grid-column: 1 / -1; position: sticky; z-index: 1; bottom: 0; display: flex; justify-content: flex-end; gap: 8px;
+                                        margin: 0 -14px -12px; padding: 8px 14px 12px; background: var(--bg); border-top: 1px solid var(--border);
+                                        border-radius: 0 0 6px 6px; }
+#gaps-dots-countries .combine-actions button { padding: 3px 14px; font: inherit; font-size: 0.85rem; color: var(--fg); background: none;
+                                               border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+#gaps-dots-countries .combine-actions button:hover { background: var(--border); }
+#gaps-dots-countries .combine-actions .combine-confirm { color: var(--bg); background: var(--fg); border-color: var(--fg); font-weight: 600; }
+#gaps-dots-countries .combine-actions .combine-confirm:disabled { opacity: 0.35; cursor: default; }
+/* While picking, the names lose their checkboxes, and a picked one's filled in. */
+#gaps-dots-countries.is-picking .country-name::before { display: none; }
+#gaps-dots-countries.is-picking .country-name { color: var(--prose); }
+#gaps-dots-countries .country-name.picked-to-combine { color: var(--bg); background: var(--fg); }
+#gaps-dots-countries .country-name.too-many-to-combine { opacity: 0.35; cursor: default; }
+/* The signup, in the bottom corner, not over the buttons to combine, at the bottom too. */
+body:has(#gaps-dots-countries.is-picking) .signup-card { visibility: hidden; }
 .country-name { display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: 100%; height: 28px; padding: 0 6px; font: inherit; font-size: 0.85rem; text-align: left; color: var(--prose);
                 background: none; border: 0; border-radius: 4px; cursor: pointer; touch-action: manipulation; }
 .country-name .label { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

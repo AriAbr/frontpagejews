@@ -16,6 +16,7 @@ def _empty_caches(settings, tmp_path):
     settings.BENCHMARK_CACHE_DIR.mkdir()
     # And the dev server's, which keeps the data it builds in memory.
     views.cached_data_json.cache_clear()
+    views.cached_country_sets_json.cache_clear()
 
 
 @pytest.fixture(autouse=True)

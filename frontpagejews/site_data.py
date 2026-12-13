@@ -9,6 +9,9 @@ up over the days it has data for (see `has_data`).
 `data.json` (`site_data`) has each period's mentions by country. It also has
 the articles shared by countries the page might combine automatically (see
 `default_combinable_codes`), so the page can count those articles once.
+`country-sets.json` (`country_sets_data`) has the articles shared by every country
+the chart can show, for the visitor to combine any of them. It's much bigger, so
+the page only fetches it then.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -256,6 +259,22 @@ def site_data(shown_periods):
     }
 
 
+def country_sets_data(shown_periods):
+    """The page's country-sets.json: for each period, in data.json's order, the
+    articles shared by the countries the chart can show (see `chartable_codes`),
+    so the page can count those articles once when the visitor combines any of them.
+    """
+    chartable_country_codes = chartable_codes(shown_periods)
+    page_periods = []
+    for shown_period in shown_periods:
+        country_set_mentions_by_outlet = shown_period["country_set_mentions_by_outlet"]
+        shared_mentions = shared_country_set_mentions_by_outlet(
+            country_set_mentions_by_outlet, chartable_country_codes
+        )
+        page_periods.append({"year": shown_period["year"], "shared_mentions_by_outlet": shared_mentions})
+    return {"periods": page_periods}
+
+
 def shared_country_set_mentions_by_outlet(country_set_mentions_by_outlet, combinable_codes):
     """For each outlet, articles mentioning two or more combinable countries, by
     the whole set of them they mention (other countries dropped). With {"RUS", "UKR"}:
@@ -284,7 +303,8 @@ def default_combinable_codes(country_set_mentions_by_outlet):
     """The countries the page might combine automatically, whichever outlets
     the visitor picks, so data.json only needs their shared articles. A pair
     is kept if each one passes MOST_OF_EACH at some outlet: a mix of outlets
-    can't beat the best single one.
+    can't beat the best single one. Countries the visitor combines come from
+    country-sets.json instead.
     """
     # (country, other_country) pairs where, at some outlet, most of the country's
     # coverage mentions the other country.

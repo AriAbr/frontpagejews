@@ -13,13 +13,17 @@
 // combined in a year when most of each one's coverage mentions the other (see
 // MOST_OF_EACH). Combined, they count as one country with a code like
 // "RUS+UKR": an article mentioning both counts once, and their benchmark
-// figures are added together.
+// figures are added together. The visitor can also show countries apart, or
+// combine any of them, in every year (see choices.js).
 
 const sum = numbers => numbers.reduce((total, n) => total + n, 0);
 
 // Two countries are combined in a year when at least this much of each one's
 // coverage mentions the other. The same as MOST_OF_EACH in site_data.py.
 export const MOST_OF_EACH = 0.5;
+
+// No say from the visitor on combining: countries are combined automatically only.
+export const NO_COMBINING = { shownApart: [], combinedByVisitor: [], countrySets: null };
 
 // The countries in a code: "RUS+UKR" -> ["RUS", "UKR"], "ISR" -> ["ISR"].
 export const membersOf = code => code.split("+");
@@ -62,15 +66,22 @@ export function countryNameInSentence(data, code) {
 // { population: { figures: { ISR: 10e6, ... }, percentages: { ISR: 0.001, ... } }, ... },
 // or null for another benchmark.
 // lastMonthsName: what to call the last 12 months, LAST_MONTHS in formats.js.
-// shownApart: the groups of countries the visitor has shown apart (see choices.js).
-// Combined countries' measures also have their members, and each member's name
-// as it goes in a sentence, so the page can color each name.
-export function measuresByYear(data, selectedOutlets, benchmark, lastMonthsName, shownApart = []) {
+// combining: the visitor's say on combining countries (see choices.js), the groups
+// they've shown apart and the groups they've combined, and for those,
+// country-sets.json, as data.json only has what combining automatically needs.
+// Combined countries' measures also have their members, each member's name as it
+// goes in a sentence, so the page can color each name, and whether the visitor
+// combined them.
+export function measuresByYear(data, selectedOutlets, benchmark, lastMonthsName, combining = NO_COMBINING) {
+  const { shownApart, combinedByVisitor, countrySets } = combining;
   const years = [];
-  for (const period of data.periods) {
-    // Combine the countries covered as one story this year.
-    const groups = combinedGroups(period, selectedOutlets, shownApart);
-    const mentionsByOutlet = withCombinedMentions(period.mentions_by_outlet, period.shared_mentions_by_outlet, groups);
+  for (const [periodIndex, period] of data.periods.entries()) {
+    // country-sets.json's periods are in the same order as data.json's.
+    const countrySetsPeriod = countrySets?.periods[periodIndex] ?? period;
+    const sharedMentionsByOutlet = countrySetsPeriod.shared_mentions_by_outlet;
+    // Combine the countries the visitor has combined, and those covered as one story this year.
+    const groups = combinedGroups(period, sharedMentionsByOutlet, selectedOutlets, { shownApart, combinedByVisitor });
+    const mentionsByOutlet = withCombinedMentions(period.mentions_by_outlet, sharedMentionsByOutlet, groups);
     const figures = withCombinedFigures(period.benchmark_figures, groups);
 
     const groupCodes = groups.map(group => combinedCode(group.members));
@@ -86,6 +97,7 @@ export function measuresByYear(data, selectedOutlets, benchmark, lastMonthsName,
       measure.members = members;
       measure.memberNamesInSentence = members.map(code => countryNameInSentence(data, code));
       measure.sharedPercentageByCountry = group.sharedPercentageByCountry;
+      measure.isCombinedByVisitor = group.isCombinedByVisitor;
     }
     years.push({ year: period.year ?? lastMonthsName, measures, compositeParts });
   }
@@ -93,21 +105,34 @@ export function measuresByYear(data, selectedOutlets, benchmark, lastMonthsName,
 }
 
 // The countries to combine in a period, each group with how much of each member's
-// coverage mentions another member:
-// [{ members: ["RUS", "UKR"], sharedPercentageByCountry: { RUS: 0.77, UKR: 0.88 } }].
-// Two countries are combined when, over the selected outlets together, most of
-// each one's coverage mentions the other. If Russia goes with Ukraine and
-// Ukraine with Belarus, all three are one group. shownApart: groups the visitor has
-// shown apart, [["RUS", "UKR"]], none of whose countries are combined with each other.
-function combinedGroups(period, selectedOutlets, shownApart) {
+// coverage mentions another member, and whether the visitor combined them:
+// [{ members: ["RUS", "UKR"], sharedPercentageByCountry: { RUS: 0.77, UKR: 0.88 }, isCombinedByVisitor: false }].
+// First, the groups the visitor has combined, of their countries mentioned this year.
+// Then, automatically, two countries are combined when, over the selected outlets
+// together, most of each one's coverage mentions the other. If Russia goes with
+// Ukraine and Ukraine with Belarus, all three are one group. That leaves out the
+// countries the visitor has combined, and groups the visitor has shown apart:
+// shownApart, [["RUS", "UKR"]], none of whose countries are combined with each other.
+function combinedGroups(period, sharedMentionsByOutlet, selectedOutlets, { shownApart, combinedByVisitor }) {
   const outletsWithData = selectedOutlets.filter(slug => period.mentions_by_outlet[slug]);
   const mentionsByCountry = addedUpOverOutlets(period.mentions_by_outlet, outletsWithData);
-  const sharedMentionsByCountrySet = addedUpOverOutlets(period.shared_mentions_by_outlet, outletsWithData);
+  const sharedMentionsByCountrySet = addedUpOverOutlets(sharedMentionsByOutlet, outletsWithData);
   const sharedMentionsByPair = mentionsByCountryPair(sharedMentionsByCountrySet);
+
+  const visitorGroups = [];
+  const combinedByVisitorThisYear = new Set();
+  for (const members of combinedByVisitor) {
+    const mentionedMembers = members.filter(code => mentionsByCountry[code] > 0);
+    if (mentionedMembers.length < 2) continue;
+    visitorGroups.push(mentionedMembers);
+    for (const code of mentionedMembers) combinedByVisitorThisYear.add(code);
+  }
 
   const groups = [];
   for (const [pairKey, sharedCount] of Object.entries(sharedMentionsByPair)) {
     const [country, otherCountry] = pairKey.split(",");
+    const isEitherCombinedByVisitor = combinedByVisitorThisYear.has(country) || combinedByVisitorThisYear.has(otherCountry);
+    if (isEitherCombinedByVisitor) continue;
     const isMostOfCountryCoverage = sharedCount >= MOST_OF_EACH * mentionsByCountry[country];
     const isMostOfOtherCountryCoverage = sharedCount >= MOST_OF_EACH * mentionsByCountry[otherCountry];
     const isShownApart = shownApart.some(members => members.includes(country) && members.includes(otherCountry));
@@ -115,10 +140,14 @@ function combinedGroups(period, selectedOutlets, shownApart) {
   }
 
   const groupsWithPercentages = [];
+  for (const groupCodes of visitorGroups) {
+    const sharedPercentageByCountry = sharedPercentagesOf(groupCodes, mentionsByCountry, sharedMentionsByCountrySet);
+    groupsWithPercentages.push({ members: groupCodes, sharedPercentageByCountry, isCombinedByVisitor: true });
+  }
   for (const groupCodes of groups) {
     groupCodes.sort();
     const sharedPercentageByCountry = sharedPercentagesOf(groupCodes, mentionsByCountry, sharedMentionsByCountrySet);
-    groupsWithPercentages.push({ members: groupCodes, sharedPercentageByCountry });
+    groupsWithPercentages.push({ members: groupCodes, sharedPercentageByCountry, isCombinedByVisitor: false });
   }
   return groupsWithPercentages;
 }

@@ -2,14 +2,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { choicesFromUrl, choicesQuery, withShownApart, withoutShownApart } from "../../static/frontpagejews/choices.js";
+import { choicesFromUrl, choicesQuery, withCombinedByVisitor, withoutCombinedByVisitor, withShownApart, withoutShownApart } from "../../static/frontpagejews/choices.js";
 import { siteData } from "../../tests/js/site-data.js";
 
 const data = siteData([{}]);
 
 describe("choicesFromUrl", () => {
   test("uses data.json's default benchmark, and every outlet, by default", () => {
-    assert.deepEqual(choicesFromUrl("", data), { selectedOutlets: ["nyt", "fox", "bbc"], benchmark: "composite", pickedCountries: null, shownApart: [] });
+    assert.deepEqual(choicesFromUrl("", data), { selectedOutlets: ["nyt", "fox", "bbc"], benchmark: "composite", pickedCountries: null, shownApart: [], combinedByVisitor: [] });
   });
 
   test("takes the outlets and benchmark given", () => {
@@ -18,6 +18,7 @@ describe("choicesFromUrl", () => {
       benchmark: "gdp",
       pickedCountries: ["RUS", "GBR"],
       shownApart: [],
+      combinedByVisitor: [],
     });
   });
 
@@ -48,11 +49,21 @@ describe("choicesFromUrl", () => {
 
     assert.deepEqual(shownApart, [["RUS", "UKR"]]);
   });
+
+  test("takes the countries the visitor has combined, the same way", () => {
+    const { combinedByVisitor } = choicesFromUrl("?combined=RUS+CHN", data);
+
+    assert.deepEqual(combinedByVisitor, [["CHN", "RUS"]]);
+  });
+
+  test("leaves out groups with Israel, which is never combined", () => {
+    assert.deepEqual(choicesFromUrl("?combined=ISR+CHN", data).combinedByVisitor, []);
+  });
 });
 
 describe("choicesQuery", () => {
   test("gives the choices back to choicesFromUrl unchanged", () => {
-    const choices = { selectedOutlets: ["bbc"], benchmark: "gdp", pickedCountries: ["RUS", "GBR"], shownApart: [["RUS", "UKR"]] };
+    const choices = { selectedOutlets: ["bbc"], benchmark: "gdp", pickedCountries: ["RUS", "GBR"], shownApart: [["RUS", "UKR"]], combinedByVisitor: [["CHN", "GBR"]] };
 
     assert.deepEqual(choicesFromUrl(choicesQuery(choices, data), data), choices);
   });
@@ -85,6 +96,26 @@ describe("withShownApart", () => {
   test("adds the countries, once", () => {
     assert.deepEqual(withShownApart([["CHN", "GBR"]], ["UKR", "RUS"]), [["CHN", "GBR"], ["RUS", "UKR"]]);
     assert.deepEqual(withShownApart([["RUS", "UKR"]], ["UKR", "RUS"]), [["RUS", "UKR"]]);
+  });
+});
+
+describe("withCombinedByVisitor", () => {
+  test("combines the countries, with any the visitor combined with them before", () => {
+    const combining = { combinedByVisitor: [["CHN", "RUS"], ["ARM", "AZE"]], shownApart: [] };
+
+    assert.deepEqual(withCombinedByVisitor(combining, ["UKR", "RUS"]), { combinedByVisitor: [["ARM", "AZE"], ["CHN", "RUS", "UKR"]], shownApart: [] });
+  });
+
+  test("no longer shows them apart", () => {
+    const combining = { combinedByVisitor: [], shownApart: [["RUS", "UKR"], ["KOR", "PRK"]] };
+
+    assert.deepEqual(withCombinedByVisitor(combining, ["UKR", "RUS"]), { combinedByVisitor: [["RUS", "UKR"]], shownApart: [["KOR", "PRK"]] });
+  });
+});
+
+describe("withoutCombinedByVisitor", () => {
+  test("takes the countries out", () => {
+    assert.deepEqual(withoutCombinedByVisitor([["CHN", "GBR"], ["RUS", "UKR"]], ["UKR", "RUS"]), [["CHN", "GBR"]]);
   });
 });
 

@@ -7,7 +7,7 @@ from django.contrib.staticfiles import finders
 from django.core.management.base import BaseCommand
 from django.template.loader import render_to_string
 
-from frontpagejews.site_data import periods, site_data
+from frontpagejews.site_data import country_sets_data, periods, site_data
 from frontpagejews.views import page_context
 
 
@@ -27,8 +27,11 @@ class Command(BaseCommand):
             shutil.rmtree(out)
         out.mkdir(parents=True)
         (out / "index.html").write_text(render_to_string("frontpagejews/dashboard.html", page_context()))
-        data = site_data(periods())
+        shown_periods = periods()
+        data = site_data(shown_periods)
         (out / "data.json").write_text(json.dumps(data, separators=(",", ":")))
+        country_sets = country_sets_data(shown_periods)
+        (out / "country-sets.json").write_text(json.dumps(country_sets, separators=(",", ":")))
         static = out / settings.STATIC_URL.strip("/")
         for finder in finders.get_finders():
             for path, storage in finder.list(ignore_patterns=[]):
