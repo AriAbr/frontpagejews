@@ -270,6 +270,14 @@ h2 { font-size: 1.1rem; margin: 40px 0 4px; }
 /* The dropdowns' chevron, upside down once it's unfolded. */
 .calculation-toggle::after { content: ""; position: relative; display: inline-block; width: 10px; height: 6px; margin-left: 8px; vertical-align: 2px; background: var(--chevron) no-repeat center; }
 .calculation-toggle[aria-expanded="true"]::after { transform: rotate(180deg); }
+/* The calculation's button, and for countries combined, why, on one line, cut off where
+   there's no room (it's in its title). */
+#gaps-dots-panel .panel-toggles { grid-column: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+#gaps-dots-panel .combined-reason { min-width: 0; display: flex; align-items: center; }
+#gaps-dots-panel .overlap-picture { flex: none; margin-left: 10px; }
+#gaps-dots-panel .combined-note { min-width: 0; margin: 0 0 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* A country's name in its color, or the text color without one. */
+.country-in-color { color: color-mix(in srgb, var(--country-color) 75%, var(--fg)); font-weight: 600; white-space: nowrap; }
 #gaps-dots-panel .step-button:hover:enabled { background: var(--border); }
 #gaps-dots-panel .step-button:disabled { opacity: 0.35; cursor: default; }
 /* The arrow: a square's top right corner, turned, and moved back to the middle. */
@@ -326,6 +334,15 @@ h2 { font-size: 1.1rem; margin: 40px 0 4px; }
   /* The result's label can run under the "÷", so the division's no wider than its column. */
   #gaps-dots-panel .composite-parts + .division .gap-equation { grid-template-columns: minmax(0, 1fr) repeat(3, auto); }
   #gaps-dots-panel .composite-parts + .division .label { margin-right: 0; }
+  /* Why countries are combined, not beside the arrows, where it doesn't fit: on a line of its
+     own over them, across the panel, under the chart it's about. Two lines of it at most, and
+     as tall with one, so moving between dots doesn't move the page. */
+  #gaps-dots-panel .panel-toggles { display: contents; }
+  #gaps-dots-panel .combined-reason { grid-row: 1; grid-column: 1 / -1; min-height: calc(2 * 1.3 * 0.75rem); margin-bottom: 4px; }
+  #gaps-dots-panel :is(.calculation-toggle, .step-button) { grid-row: 2; }
+  #gaps-dots-panel .calculation { grid-row: 3; }
+  #gaps-dots-panel .overlap-picture { margin-left: 0; }
+  #gaps-dots-panel .combined-note { white-space: normal; font-size: 0.75rem; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 }
 @media (max-width: 379px) {
   #gaps-dots-panel :is(.composite-parts, .composite-parts + .division .gap-equation > :not(.operator)) { font-size: 0.8125rem; }
