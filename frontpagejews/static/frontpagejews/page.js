@@ -7,6 +7,7 @@
 // for the new one all at once, so the page never shows half of one, and the
 // two are easy to compare. Back and forward go between the choices the same
 // way.
+import { track } from "./analytics.js";
 import { BENCHMARK_DISPLAY_SETTINGS } from "./benchmark-display-settings.js";
 import { countryName, measuresByYear } from "./chart-data.js";
 import { choicesFromUrl, choicesQuery, withCombinedByVisitor, withoutCombinedByVisitor, withShownApart, withoutShownApart } from "./choices.js";
@@ -155,6 +156,7 @@ function draw({ data, selectedOutlets, benchmark, pickedCountries, shownApart, c
   const combining = {
     shownApart,
     showApart(members, isCombinedByVisitor) {
+      track("countries_show_apart", { countries: members.join(",") });
       // The visitor's own: no longer combined. Combined automatically: kept apart.
       if (isCombinedByVisitor) {
         chooseCombining({ combinedByVisitor: withoutCombinedByVisitor(combinedByVisitor, members) });
@@ -163,9 +165,11 @@ function draw({ data, selectedOutlets, benchmark, pickedCountries, shownApart, c
       }
     },
     combineAgain(members) {
+      track("countries_combine_again", { countries: members.join(",") });
       chooseCombining({ shownApart: withoutShownApart(shownApart, members) });
     },
     combine(members) {
+      track("countries_combine", { countries: members.join(",") });
       chooseCombining(withCombinedByVisitor({ combinedByVisitor, shownApart }, members));
     },
   };
