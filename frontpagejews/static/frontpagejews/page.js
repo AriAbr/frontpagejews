@@ -9,7 +9,7 @@
 // way.
 import { BENCHMARK_DISPLAY_SETTINGS } from "./benchmark-display-settings.js";
 import { countryName, measuresByYear } from "./chart-data.js";
-import { choicesFromUrl, choicesQuery, withShownApart, withoutShownApart } from "./choices.js";
+import { choicesFromUrl, choicesQuery, withCombinedByVisitor, withoutCombinedByVisitor, withShownApart, withoutShownApart } from "./choices.js";
 import { setUpControls } from "./controls.js";
 import { startNextDrawing } from "./drawing.js";
 import { LAST_MONTHS, timeAgo } from "./formats.js";
@@ -31,6 +31,19 @@ const blankParts = DRAWN_PARTS.map(selector => document.querySelector(selector).
 // isn't shown.
 let queryDrawn = null;
 let drawingsAsked = 0;
+// country-sets.json, fetched the first time the visitor combines countries: it's big,
+// and only needed then.
+let countrySetsLoading = null;
+function loadCountrySets() {
+  if (countrySetsLoading === null) {
+    // If it fails, the next try fetches it again.
+    countrySetsLoading = fetchJson("country-sets.json").catch(error => {
+      countrySetsLoading = null;
+      throw error;
+    });
+  }
+  return countrySetsLoading;
+}
 
 // The page's start: the data, then the choices in the address, then every
 // later choice in place.
@@ -98,9 +111,12 @@ function followChoicesInPlace() {
 // Everything a drawing needs, worked out before anything on the page changes:
 // the choices, and the data.
 async function prepareChoices(queryString) {
-  const { selectedOutlets, benchmark, pickedCountries, shownApart } = choicesFromUrl(queryString, siteData);
+  const { selectedOutlets, benchmark, pickedCountries, shownApart, combinedByVisitor } = choicesFromUrl(queryString, siteData);
   const focus = { code: siteData.focus, name: countryName(siteData, siteData.focus) };
-  return { data: siteData, selectedOutlets, benchmark, pickedCountries, shownApart, focus };
+  // Only countries the visitor has combined need it: data.json has enough for the rest.
+  let countrySets = null;
+  if (combinedByVisitor.length > 0) countrySets = await loadCountrySets();
+  return { data: siteData, selectedOutlets, benchmark, pickedCountries, shownApart, combinedByVisitor, countrySets, focus };
 }
 
 // Puts the drawn parts back as the server sent them, and lets go of what the
@@ -115,29 +131,44 @@ function clearDrawing() {
 
 // Fills in the page for the prepared choices: its text, the controls and
 // summary bar, then the chart, or the note that there's no data.
-function draw({ data, selectedOutlets, benchmark, pickedCountries, shownApart, focus }) {
+function draw({ data, selectedOutlets, benchmark, pickedCountries, shownApart, combinedByVisitor, countrySets, focus }) {
   const benchmarkDisplaySettings = BENCHMARK_DISPLAY_SETTINGS[benchmark];
   for (const span of document.querySelectorAll(".benchmark-noun")) span.textContent = benchmarkDisplaySettings.noun;
-  const { showPickedCountries } = setUpControls({ data, selectedOutlets, benchmark, pickedCountries, shownApart, choose });
+  const { showPickedCountries } = setUpControls({ data, selectedOutlets, benchmark, pickedCountries, shownApart, combinedByVisitor, choose });
   // The countries picked on the chart, as they change.
   let picked = pickedCountries;
   // Picking countries on the chart changes the address in place, as a change to the view
   // there is rather than a new one to go back from.
   const pickCountries = countries => {
     picked = countries;
-    const queryString = choicesQuery({ selectedOutlets, benchmark, pickedCountries: countries, shownApart }, data);
+    const queryString = choicesQuery({ selectedOutlets, benchmark, pickedCountries: countries, shownApart, combinedByVisitor }, data);
     history.replaceState(null, "", location.pathname + queryString + location.hash);
     queryDrawn = location.search;
     showPickedCountries(countries);
   };
   // Showing countries apart, or combining them again, changes the numbers, so it's a new
   // view, like another choice.
-  const chooseShownApart = changedShownApart => {
-    const choices = { selectedOutlets, benchmark, pickedCountries: picked, shownApart: changedShownApart };
+  const chooseCombining = changedCombining => {
+    const choices = { selectedOutlets, benchmark, pickedCountries: picked, shownApart, combinedByVisitor, ...changedCombining };
     choose(choicesQuery(choices, data));
   };
-  const showApart = members => chooseShownApart(withShownApart(shownApart, members));
-  const combineAgain = members => chooseShownApart(withoutShownApart(shownApart, members));
+  const combining = {
+    shownApart,
+    showApart(members, isCombinedByVisitor) {
+      // The visitor's own: no longer combined. Combined automatically: kept apart.
+      if (isCombinedByVisitor) {
+        chooseCombining({ combinedByVisitor: withoutCombinedByVisitor(combinedByVisitor, members) });
+      } else {
+        chooseCombining({ shownApart: withShownApart(shownApart, members) });
+      }
+    },
+    combineAgain(members) {
+      chooseCombining({ shownApart: withoutShownApart(shownApart, members) });
+    },
+    combine(members) {
+      chooseCombining(withCombinedByVisitor({ combinedByVisitor, shownApart }, members));
+    },
+  };
   drawSummaryBar({ benchmarkDisplaySettings, selectedOutlets, outletCount: Object.keys(data.outlets).length });
 
   // In case a change of choice before this one failed to load.
@@ -147,8 +178,7 @@ function draw({ data, selectedOutlets, benchmark, pickedCountries, shownApart, f
   document.getElementById("no-data").hidden = hasData;
   if (!hasData) return;
   document.getElementById("charts").classList.remove("loading");
-  const years = measuresByYear(data, selectedOutlets, benchmark, LAST_MONTHS, shownApart);
-  const combining = { shownApart, showApart, combineAgain };
+  const years = measuresByYear(data, selectedOutlets, benchmark, LAST_MONTHS, { shownApart, combinedByVisitor, countrySets });
   drawGapsDotsChart({ years, names: data.names, benchmarkDisplaySettings, focus, pickedCountries, pickCountries, combining });
 }
 

@@ -15,9 +15,9 @@ import { drawingSignal } from "./drawing.js";
 // choose: called with the outlets' query string when they change. Returns
 // showPickedCountries, for the countries picked on the chart since, so the
 // other choices carry them along.
-export function setUpControls({ data, selectedOutlets, benchmark, pickedCountries, shownApart, choose }) {
+export function setUpControls({ data, selectedOutlets, benchmark, pickedCountries, shownApart, combinedByVisitor, choose }) {
   // What's shown, for each control to change one part of.
-  const chosen = { selectedOutlets, benchmark, pickedCountries, shownApart };
+  const chosen = { selectedOutlets, benchmark, pickedCountries, shownApart, combinedByVisitor };
   const benchmarkLinks = setUpBenchmarkControl(chosen, data);
   setUpOutletControl(chosen, data, choose);
   return {

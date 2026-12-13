@@ -5,6 +5,7 @@ import { describe, test } from "node:test";
 import {
   countryNameInSentence,
   measuresByYear,
+  NO_COMBINING,
   outletAveragedPercentages,
   withComposite,
 } from "../../static/frontpagejews/chart-data.js";
@@ -159,9 +160,26 @@ describe("measuresByYear, combining countries", () => {
   });
 
   test("leaves countries apart that the visitor has shown apart", () => {
-    const [year] = measuresByYear(data, ["bbc"], "population", LAST_MONTHS, [["RUS", "UKR"]]);
+    const combining = { ...NO_COMBINING, shownApart: [["RUS", "UKR"]] };
+
+    const [year] = measuresByYear(data, ["bbc"], "population", LAST_MONTHS, combining);
 
     assert.deepEqual(year.measures.map(country => country.code).sort(), ["CHN", "RUS", "UKR"]);
+  });
+
+  test("combines the countries the visitor has combined, with country-sets.json's shared articles", () => {
+    // China shares 10 articles with Russia: far from most of either's.
+    const countrySets = { periods: [{ shared_mentions_by_outlet: { bbc: { "CHN,RUS": 10, "RUS,UKR": 25 } } }] };
+    const combining = { ...NO_COMBINING, combinedByVisitor: [["CHN", "RUS"]], countrySets };
+
+    const [year] = measuresByYear(data, ["bbc"], "population", LAST_MONTHS, combining);
+
+    const combined = year.measures.find(country => country.code === "CHN+RUS");
+    // 30 + 40 - 10 = 60 articles, of 90 mentions in all.
+    assert.equal(combined.mentionsPercentage, 60 / 90);
+    assert.equal(combined.isCombinedByVisitor, true);
+    // Russia is no longer combined with Ukraine automatically.
+    assert.deepEqual(year.measures.map(country => country.code).sort(), ["CHN+RUS", "UKR"]);
   });
 
   test("leaves countries apart when only one's coverage mostly mentions the other", () => {

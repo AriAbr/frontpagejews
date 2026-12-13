@@ -210,6 +210,27 @@ def describe_site_data():
         assert page_data()["last_fetched"] is None
 
 
+def describe_country_sets_data():
+    """Tests for the country-sets.json the page fetches to combine countries"""
+
+    def test_gives_the_articles_shared_by_every_country_on_the_chart():
+        cache_day(
+            "2026-09-22", {"abcnews.go.com": {"CHN,RUS": 5, "CHN,RUS,UKR": 1, "CHN": 50, "RUS": 44}}
+        )
+
+        country_sets = site_data.country_sets_data(site_data.periods())
+
+        assert country_sets["periods"][-1]["shared_mentions_by_outlet"]["abc"] == {"CHN,RUS": 6}
+
+    def test_leaves_out_countries_too_small_for_the_chart():
+        """Ukraine has under 2% of coverage, and no benchmark figures"""
+        cache_day("2026-09-22", {"abcnews.go.com": {"CHN,UKR": 1, "CHN": 99}})
+
+        country_sets = site_data.country_sets_data(site_data.periods())
+
+        assert country_sets["periods"][-1]["shared_mentions_by_outlet"]["abc"] == {}
+
+
 def describe_year_benchmark_figures():
     """Tests for the figures of each finished year"""
 
@@ -296,6 +317,13 @@ def describe_dashboard():
 
         assert response.json()["periods"][0]["mentions_by_outlet"]["abc"] == {"ISR": 10}
 
+    def test_serves_the_country_sets(client):
+        cache_day("2026-09-22", {"abcnews.go.com": {"CHN,ISR": 10}})
+
+        response = client.get("/country-sets.json")
+
+        assert response.json()["periods"][0]["shared_mentions_by_outlet"]["abc"] == {"CHN,ISR": 10}
+
 
 def describe_build_site():
     """Tests for writing the site out as static files"""
@@ -310,6 +338,8 @@ def describe_build_site():
         assert "<canvas" in (out / "index.html").read_text()
         data_periods = json.loads((out / "data.json").read_text())["periods"]
         assert [period["year"] for period in data_periods] == ["2025", None]
+        country_sets_periods = json.loads((out / "country-sets.json").read_text())["periods"]
+        assert [period["year"] for period in country_sets_periods] == ["2025", None]
         assert (out / "static" / "frontpagejews" / "page.js").exists()
         assert not (out / "static" / "admin").exists()
 

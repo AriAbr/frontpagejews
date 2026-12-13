@@ -71,6 +71,8 @@ const OTHER_HIGHLIGHT_COLORS = ["#22b8cf", "#eb6263", "#c9a227", "#c77ddf", "#0a
 const PIN_COLORS = [COLORS.focus, ...OTHER_HIGHLIGHT_COLORS];
 // How many countries can be picked: one for each color but Israel's.
 const MAX_PICKED = PIN_COLORS.length - 1;
+// The most countries the visitor can combine as one.
+const MAX_COMBINED = MAX_PICKED;
 // How many countries start with one.
 const STARTING_COLORS = 4;
 const PINNED_DOT_RADIUS = 4;
@@ -263,6 +265,9 @@ let pickedColors = new Map();
 // Until then, the colors the countries started with last time, so one that starts with a
 // color again keeps its own when another choice changes.
 let startingColors = new Map();
+// Whether the next drawing is for countries combined or shown apart on the chart, which
+// keeps the countries with a color as they were, rather than picking them again.
+let isCombiningChange = false;
 // The panel's dot's country and year, {code, year}, so it's kept when another choice
 // changes. Null until a dot's been hovered.
 let keptPanelDot = null;
@@ -321,11 +326,14 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
         isInTooFewSection,
         yearIndex,
         code: country.code,
-        // The countries whose lines go through the dot: just its own country, or each of
-        // the combined countries ("RUS+UKR" -> ["RUS", "UKR"]), whose lines run side by side.
-        lineCodes: membersOf(country.code),
+        // The lines through the dot: just its own country's, or each of the combined
+        // countries' ("RUS+UKR" -> ["RUS", "UKR"]), which run side by side. Countries the
+        // visitor has combined are combined in every year, so they're one line of their
+        // own, in one color: "CHN+RUS" -> ["CHN+RUS"].
+        lineCodes: country.isCombinedByVisitor ? [country.code] : membersOf(country.code),
         // The combined countries, or null for a single country.
         members: country.members ?? null,
+        isCombinedByVisitor: country.isCombinedByVisitor ?? false,
         memberNamesInSentence: country.memberNamesInSentence ?? null,
         // How much of each combined country's coverage mentions another of them:
         // { RUS: 0.77, UKR: 0.88 }, or null for a single country.
@@ -350,13 +358,41 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     for (const country of year.measures) {
       if (!passesCutoff(country)) continue;
       for (const code of membersOf(country.code)) bigEnoughCodes.add(code);
+      if (country.isCombinedByVisitor) bigEnoughCodes.add(country.code);
     }
   }
   const dots = allDots.filter(dot => dot.lineCodes.some(code => bigEnoughCodes.has(code)));
-  // Every country with a line in the chart. Combined countries each keep their own line,
-  // so this has "RUS" and "UKR", never "RUS+UKR".
+  // Every line in the chart. Countries combined automatically each keep their own line, so
+  // this has "RUS" and "UKR", never "RUS+UKR". Countries the visitor has combined share one,
+  // "CHN+RUS".
   const inChart = new Set(dots.flatMap(dot => dot.lineCodes));
   const dotsOnLine = code => dots.filter(dot => dot.lineCodes.includes(code));
+
+  // A country's line: its own, or for a country the visitor has combined, theirs together.
+  // "CHN" -> "CHN+RUS".
+  const visitorLineByCountry = new Map();
+  for (const dot of dots) {
+    if (!dot.isCombinedByVisitor) continue;
+    for (const member of dot.members) visitorLineByCountry.set(member, dot.code);
+  }
+  const lineOf = code => visitorLineByCountry.get(code) ?? code;
+  // The codes of the groups the visitor has combined: "CHN+RUS".
+  const visitorCombinedCodes = new Set(visitorLineByCountry.values());
+  // Groups of countries by their combined code (see combinedGroupsOnChart), without those
+  // the visitor has combined.
+  const withoutVisitorGroups = membersByCombinedCode => {
+    const automaticGroups = {};
+    for (const [combinedCode, members] of Object.entries(membersByCombinedCode)) {
+      if (!visitorCombinedCodes.has(combinedCode)) automaticGroups[combinedCode] = members;
+    }
+    return automaticGroups;
+  };
+  // The lines of a country, or of combined countries, each once: "RUS+UKR" -> ["RUS", "UKR"],
+  // "CHN+RUS" -> ["CHN+RUS"] if the visitor combined them.
+  const linesOf = code => {
+    const lines = membersOf(code).map(lineOf);
+    return [...new Set(lines)];
+  };
 
   // A country and every country it's combined with in any year, followed through: if
   // Russia is combined with Ukraine one year, and Ukraine with Belarus another, all three.
@@ -378,19 +414,32 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     }
     return partners;
   };
+  // The lines of a country and every country it's combined with in any year.
+  const partnerLinesOf = code => {
+    const lines = [...partnersOf(code)].map(lineOf);
+    return [...new Set(lines)];
+  };
+  // Each line's color, by its code (see lineOf).
   let pinned;
   if (pickedCountries === null) {
-    pinned = highlightedColors(dots, focus, startingColors);
+    if (isCombiningChange) {
+      pinned = carriedOverColors(startingColors, inChart, lineOf);
+    } else {
+      pinned = highlightedColors(dots, focus, startingColors);
+    }
     startingColors = pinned;
+    isCombiningChange = false;
   } else {
-    pickedColors = pickedCountryColors(pickedCountries, pickedColors);
-    pinned = new Map([...pickedColors].filter(([code]) => inChart.has(code)));
+    // By line: countries the visitor has combined share one, and so one color.
+    const pickedLines = [...new Set(pickedCountries.map(lineOf))];
+    pickedColors = pickedCountryColors(pickedLines, pickedColors);
+    pinned = new Map([...pickedColors].filter(([line]) => inChart.has(line)));
   }
   if (inChart.has(focus.code)) pinned.set(focus.code, COLORS.focus);
   // Combined countries get their colors together (see togglePinned): when one has a color,
   // so do the countries it's combined with, while there are colors left.
-  for (const code of [...pinned.keys()]) {
-    for (const partner of partnersOf(code)) {
+  for (const line of [...pinned.keys()]) {
+    for (const partner of partnerLinesOf(line)) {
       if (pinned.has(partner)) continue;
       if (pinned.size > MAX_PICKED) break;
       const usedColors = new Set(pinned.values());
@@ -439,7 +488,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
       if (start) {
         Object.assign(dot, start);
       } else if (dot.members) {
-        // Countries combined since the last drawing.
+        // Countries combined since the last drawing, automatically or by the visitor.
         startJoined(dot, startPicture);
       } else {
         // New to the chart: it rises from the line.
@@ -487,8 +536,8 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   // first of them that has one. A country without a color is white while it's hovered, and
   // while the sentence is about it.
   const colorOf = code => {
-    for (const member of membersOf(code)) {
-      if (pinned.has(member)) return pinned.get(member);
+    for (const line of linesOf(code)) {
+      if (pinned.has(line)) return pinned.get(line);
     }
     if (isHoveredOrInSentence(code)) return FOREGROUND;
     return null;
@@ -497,7 +546,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   // Russia + Ukraine, and hovering Russia + Ukraine counts for Russia.
   const isHoveredOrInSentence = code => sharesCountry(code, hoveredCode) || sharesCountry(code, panelDot?.code);
   // Whether a country, or any of combined countries, has a color.
-  const isAnyPinned = code => membersOf(code).some(member => pinned.has(member));
+  const isAnyPinned = code => linesOf(code).some(line => pinned.has(line));
   // A dot's colors, one for each line through it, white for a line without one.
   const dotColorsOf = dot => dot.lineCodes.map(code => colorOf(code) ?? FOREGROUND);
   // A dot on several lines is drawn as stripes instead (see drawDot).
@@ -523,6 +572,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     id: "drawingState",
     beforeInit(newChart) {
       newChart.$lineColor = colorOf;
+      newChart.$linesOf = linesOf;
       // A combined dot's stripes: each country's color, or the gray of a line without one.
       newChart.$memberColors = dot => dot.lineCodes.map(code => colorOf(code) ?? LONE_DOT_COLOR);
       // The colors a dot is marked in on the axis and on its label: one for each line through
@@ -618,11 +668,14 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   untilNextDrawing(() => {
     const positions = new Map(dots.map(dot => [pictureKey(dot), { x: dot.x, y: dot.y, lineGap: dot.lineGap ?? dot.gap }]));
     // Each combined country's line, under its own code too, so if they're apart in the next
-    // drawing, each one's dot starts from where they were together.
+    // drawing, each one's dot starts from where they were together. For countries the
+    // visitor has combined, each country on their line.
     for (const dot of dots) {
-      for (const code of dot.lineCodes) {
-        const key = lineKey(code, dot);
-        if (!positions.has(key)) positions.set(key, positions.get(pictureKey(dot)));
+      for (const line of dot.lineCodes) {
+        for (const code of [line, ...membersOf(line)]) {
+          const key = lineKey(code, dot);
+          if (!positions.has(key)) positions.set(key, positions.get(pictureKey(dot)));
+        }
       }
     }
     previousPicture = { positions, range: { ...shownRange } };
@@ -639,8 +692,20 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   let recentMoves = [];
   let settleTimer = null;
   let letGoTimer = null;
-  const nameButtons = drawCountryNames(inChart, names, focus, {
+  // Each country, for a line the visitor has combined too, so they can still pick it by name.
+  const countriesInChart = new Set([...inChart].flatMap(membersOf));
+  // The countries clicked to combine, while the names are for that (see combinePicker), or
+  // null. Stopping that, set by combinePicker.
+  let combinePicks = null;
+  let stopPicking = () => {};
+  // What says which are picked, and the button to combine them (see combinePicker).
+  let pickingElements = null;
+  const nameButtons = drawCountryNames(countriesInChart, names, focus, {
     onClick: (event, code) => {
+      if (combinePicks !== null) {
+        pickToCombine(code);
+        return;
+      }
       // A finger doesn't hover the one it picks first.
       if (event.pointerType === "touch" && !isAnyPinned(code)) hoverName(code);
       togglePinned(code);
@@ -715,10 +780,18 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   showCursor();
   drawSentenceAndPanel();
   showCutoffNote(benchmarkDisplaySettings);
-  // Under the cutoff note, which is about the names over it.
   drawCombinedCountries();
   showPinned();
-  setUpCountriesDropdown({ onResize: showPickedInToggle });
+  setUpCountriesDropdown({
+    onResize: showPickedInToggle,
+    // Closing the names, or Escape, stops picking countries to combine first.
+    onClose: () => stopPicking(),
+    onEscape: () => {
+      if (combinePicks === null) return false;
+      stopPicking();
+      return true;
+    },
+  });
   showZoomButton();
 
   // Hovers a country by its name, at its dot nearest the year the panel's on, or with
@@ -731,7 +804,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     const yearsFromPanel = dot => Math.abs(dot.yearIndex - panelDot.yearIndex);
     // Its dots, and the dots on its line in years it's combined. For combined countries
     // ("RUS+UKR", from a name at the end of the lines), the first one's line.
-    const line = membersOf(code)[0];
+    const line = lineOf(membersOf(code)[0]);
     const isCombined = membersOf(code).length > 1;
     let countryDots;
     if (isCombined) {
@@ -997,14 +1070,21 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     if (Object.keys(membersByCombinedCode).length > 0) {
       const combinedReason = document.createElement("div");
       combinedReason.className = "combined-reason";
+      const automaticGroups = withoutVisitorGroups(membersByCombinedCode);
       if (panelDot.members) {
         // For combined countries' own dot, that year's figures, and for two, a picture of them.
         if (panelDot.members.length === 2) combinedReason.append(overlapPicture(panelDot));
-        combinedReason.append(combinedNote(panelDot));
-      } else {
+        const note = combinedNote(panelDot);
+        // At the end of the sentence, which wraps around it.
+        note.append(" ", showApartButton(panelDot));
+        combinedReason.append(note);
+      } else if (Object.keys(automaticGroups).length > 0) {
         // For any other dot, the rule, so the line isn't empty and the page doesn't move
-        // when the panel goes to combined countries' dot.
-        combinedReason.append(combinedRuleNote(membersByCombinedCode));
+        // when the panel goes to combined countries' dot. The visitor knows why they
+        // combined theirs.
+        const note = combinedRuleNote(automaticGroups);
+        note.append(" ", showGroupsApartButton(automaticGroups));
+        combinedReason.append(note);
       }
       toggles.append(combinedReason);
     }
@@ -1043,42 +1123,36 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     const note = document.createElement("p");
     note.className = "combined-note";
     const others = dot.members.length === 2 ? "the other" : "the others";
-    note.append(`Combined, as most of each one's coverage mentions ${others}: `);
+    if (dot.isCombinedByVisitor) {
+      note.append(`Combined by you. Coverage mentioning ${others}: `);
+    } else {
+      note.append(`Combined, as most of each one's coverage mentions ${others}: `);
+    }
     for (const [index, code] of dot.members.entries()) {
       if (index > 0) note.append(", ");
       const percentage = percent(dot.sharedPercentageByCountry[code]);
       note.append(nameInColor(code), ` ${percentage}`);
     }
-    note.title = note.textContent;
     return note;
   }
 
   // When countries are combined, for the panel of a dot that isn't: "Russia and Ukraine
-  // are shown as one since 2022, as most of each one's coverage mentions the other." With
-  // more than one group, the reason first, so it isn't what's cut off on a phone: "Shown as
-  // one where most of each one's coverage mentions the other: Russia and Ukraine since 2022;
-  // Sudan and Somalia in 2017".
+  // are shown as one since 2022." Why is on their own dot's panel. With more than one group,
+  // the first, and how many more the dropdown lists: "Shown as one: Russia and Ukraine since
+  // 2022, and 2 more."
   function combinedRuleNote(membersByCombinedCode) {
     const note = document.createElement("p");
     note.className = "combined-note";
     const combinedCodes = Object.keys(membersByCombinedCode);
-    const isAllPairs = Object.values(membersByCombinedCode).every(members => members.length === 2);
-    const others = isAllPairs ? "the other" : "the others";
-
+    const [firstCode] = combinedCodes;
+    const firstNames = namesInColor(membersByCombinedCode[firstCode]);
+    const firstYears = yearsCombined(firstCode);
     if (combinedCodes.length === 1) {
-      const [combinedCode] = combinedCodes;
-      note.append(...namesInColor(membersByCombinedCode[combinedCode]));
-      const years = yearsCombined(combinedCode);
-      note.append(` are shown as one ${years}, as most of each one's coverage mentions ${others}.`);
+      note.append(...firstNames, ` are shown as one ${firstYears}.`);
     } else {
-      note.append(`Shown as one where most of each one's coverage mentions ${others}: `);
-      for (const [groupIndex, combinedCode] of combinedCodes.entries()) {
-        if (groupIndex > 0) note.append("; ");
-        note.append(...namesInColor(membersByCombinedCode[combinedCode]));
-        note.append(` ${yearsCombined(combinedCode)}`);
-      }
+      const moreCount = combinedCodes.length - 1;
+      note.append("Shown as one: ", ...firstNames, ` ${firstYears}, and ${moreCount} more.`);
     }
-    note.title = note.textContent;
     return note;
   }
 
@@ -1145,10 +1219,17 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     list.className = "combined-list";
     const membersByCombinedCode = combinedGroupsOnChart();
     for (const [combinedCode, members] of Object.entries(membersByCombinedCode)) {
-      const description = `Combined ${yearsCombined(combinedCode)}`;
+      const isCombinedByVisitor = visitorCombinedCodes.has(combinedCode);
+      let description;
+      if (isCombinedByVisitor) {
+        description = "Combined by you";
+      } else {
+        description = `Combined ${yearsCombined(combinedCode)}`;
+      }
       const item = combinedItem(members, description, "Show apart", () => {
         groupToRefocus = members.join("+");
-        combining.showApart(members);
+        isCombiningChange = true;
+        combining.showApart(members, isCombinedByVisitor);
       });
       // To point at them on the chart, as a name does.
       item.dataset.code = combinedCode;
@@ -1157,18 +1238,149 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     for (const members of combining.shownApart) {
       const item = combinedItem(members, "Shown apart by you", "Combine again", () => {
         groupToRefocus = members.join("+");
+        isCombiningChange = true;
         combining.combineAgain(members);
       });
       list.append(item);
     }
-    if (list.children.length === 0) return;
 
     const section = document.createElement("div");
     section.className = "combined-countries";
     const heading = document.createElement("h3");
     heading.textContent = "Combined countries";
-    section.append(heading, list);
+    section.append(heading);
+    if (list.children.length > 0) section.append(list);
+    section.append(combinePicker());
     document.getElementById("gaps-dots-countries").append(section);
+  }
+
+  // A button to combine countries by clicking their names above. While they're picked, a
+  // bar over the names says which, and Cancel and Combine stand in for Done.
+  function combinePicker() {
+    const namesPanel = document.getElementById("gaps-dots-countries");
+
+    const startButton = document.createElement("button");
+    startButton.type = "button";
+    startButton.textContent = "Combine countries…";
+
+    // Over the names, in place of their heading, and in sight while they're scrolled through.
+    const instruction = document.createElement("p");
+    instruction.className = "combine-bar";
+    instruction.setAttribute("aria-live", "polite");
+
+    const cancelButton = document.createElement("button");
+    cancelButton.type = "button";
+    cancelButton.textContent = "Cancel";
+    const combineButton = document.createElement("button");
+    combineButton.type = "button";
+    combineButton.className = "combine-confirm";
+    // Where Done is, and in sight at the bottom too.
+    const actions = document.createElement("div");
+    actions.className = "combine-actions";
+    actions.append(cancelButton, combineButton);
+
+    const startPicking = () => {
+      combinePicks = [];
+      namesPanel.classList.add("is-picking");
+      const heading = namesPanel.querySelector("h3");
+      heading.hidden = true;
+      heading.after(instruction);
+      namesPanel.append(actions);
+      startButton.hidden = true;
+      showPicks();
+    };
+    stopPicking = () => {
+      if (combinePicks === null) return;
+      combinePicks = null;
+      namesPanel.classList.remove("is-picking");
+      namesPanel.querySelector("h3").hidden = false;
+      instruction.remove();
+      actions.remove();
+      startButton.hidden = false;
+      for (const button of nameButtons.values()) {
+        button.classList.remove("picked-to-combine", "too-many-to-combine");
+        button.removeAttribute("aria-disabled");
+      }
+      showPinned();
+    };
+
+    startButton.addEventListener("click", event => {
+      startPicking();
+      // From the keyboard, on to the names.
+      const isFromKeyboard = event.detail === 0;
+      if (isFromKeyboard) namesPanel.querySelector(".country-name")?.focus({ preventScroll: true });
+    });
+    cancelButton.addEventListener("click", () => stopPicking());
+    combineButton.addEventListener("click", () => {
+      combineButton.disabled = true;
+      combinePicked();
+    });
+    pickingElements = { instruction, combineButton };
+
+    const picker = document.createElement("div");
+    picker.className = "combine-picker";
+    picker.append(startButton);
+    return picker;
+  }
+
+  // The names picked to combine, filled in, and those that would make too many, faded. Over
+  // them, which are picked: "Combining Iran + Iraq".
+  function showPicks() {
+    const { instruction, combineButton } = pickingElements;
+    for (const [code, button] of nameButtons) {
+      const isPicked = combinePicks.includes(code);
+      button.classList.toggle("picked-to-combine", isPicked);
+      button.setAttribute("aria-pressed", String(isPicked));
+      // Past the most there can be together, with those it's combined with already.
+      const countriesWithIt = membersOf(lineOf(code));
+      const isTooMany = !isPicked && combinePicks.length + countriesWithIt.length > MAX_COMBINED;
+      button.classList.toggle("too-many-to-combine", isTooMany);
+      button.setAttribute("aria-disabled", String(isTooMany));
+    }
+
+    instruction.replaceChildren();
+    if (combinePicks.length === 0) {
+      instruction.append(`Click up to ${MAX_COMBINED} countries to combine`);
+    } else {
+      instruction.append("Combining ");
+      for (const [index, code] of combinePicks.entries()) {
+        if (index > 0) instruction.append(" + ");
+        instruction.append(nameInColor(code));
+      }
+    }
+    // Only something new with countries from two lines or more: picking China, combined
+    // with Russia already, picks Russia too.
+    const pickedLines = new Set(combinePicks.map(lineOf));
+    if (pickedLines.size === 1) instruction.append(" with…");
+    combineButton.disabled = pickedLines.size < 2;
+    if (combinePicks.length > 2) {
+      combineButton.textContent = `Combine ${combinePicks.length} countries`;
+    } else {
+      combineButton.textContent = "Combine";
+    }
+  }
+
+  // Picks a country to combine, or unpicks it, with any the visitor combined it with
+  // already, as they'd be combined with the others anyway.
+  function pickToCombine(code) {
+    const countriesWithIt = membersOf(lineOf(code));
+    if (combinePicks.includes(code)) {
+      combinePicks = combinePicks.filter(picked => !countriesWithIt.includes(picked));
+    } else if (combinePicks.length + countriesWithIt.length <= MAX_COMBINED) {
+      combinePicks.push(...countriesWithIt);
+    }
+    showPicks();
+  }
+
+  // Combines the countries picked, in color, to see them combined: one color, as theirs is
+  // one line.
+  function combinePicked() {
+    const pickedLines = [...pinned.keys()].filter(line => line !== focus.code);
+    const pickedCountries = new Set([...pickedLines.flatMap(membersOf), ...combinePicks]);
+    pickCountries([...pickedCountries]);
+    groupToRefocus = [...combinePicks].sort().join("+");
+    isCombiningChange = true;
+    combining.combine(combinePicks);
   }
 
   // A row for countries combined, or shown apart: a stroke of each one's line, side by side
@@ -1216,8 +1428,57 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
       const code = element.dataset.colorOf;
       const isStroke = element.matches(".ribbon-glyph span");
       const colorWithout = isStroke ? LONE_DOT_COLOR : FOREGROUND;
-      element.style.setProperty("--country-color", pinned.get(code) ?? colorWithout);
+      element.style.setProperty("--country-color", pinned.get(lineOf(code)) ?? colorWithout);
     }
+  }
+
+  // Beside the rule, a button to show the countries it names apart: with one group, right
+  // away, and with more, in the dropdown, which lists them each with its own button.
+  function showGroupsApartButton(membersByCombinedCode) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "show-apart";
+    const groups = Object.values(membersByCombinedCode);
+    if (groups.length === 1) {
+      button.textContent = "Show apart";
+      button.addEventListener("click", () => {
+        isCombiningChange = true;
+        combining.showApart(groups[0], false);
+      });
+    } else {
+      button.textContent = "Show apart…";
+      button.addEventListener("click", event => {
+        // Not a click elsewhere, which would close the dropdown as it opens.
+        event.stopPropagation();
+        openCombinedCountries();
+      });
+    }
+    return button;
+  }
+
+  // Opens the countries dropdown at the countries combined.
+  function openCombinedCountries() {
+    const toggle = document.getElementById("countries-toggle");
+    const isOpen = toggle.getAttribute("aria-expanded") === "true";
+    if (!isOpen) toggle.click();
+    const section = document.querySelector("#gaps-dots-countries .combined-countries");
+    section.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    section.querySelector("button")?.focus({ preventScroll: true });
+  }
+
+  // A button to show combined countries apart, as the one in the dropdown does. The panel
+  // stays on that year, on the first of them.
+  function showApartButton(dot) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "show-apart";
+    button.textContent = "Show apart";
+    button.addEventListener("click", () => {
+      keptPanelDot = { code: dot.members[0], year: dot.year, line: dot.members[0] };
+      isCombiningChange = true;
+      combining.showApart(dot.members, dot.isCombinedByVisitor);
+    });
+    return button;
   }
 
   // Two combined countries' coverage as two circles, each as big as its coverage,
@@ -1421,14 +1682,14 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
 
   // Whether a country, and each of combined countries, has a color.
   function isAllPinned(code) {
-    return membersOf(code).every(member => pinned.has(member));
+    return linesOf(code).every(line => pinned.has(line));
   }
 
   // A country and those it's combined with in any year all get a color, or with one each
   // already, all lose it.
   function togglePinned(code) {
     // Israel always has its color.
-    const partners = [...partnersOf(code)].filter(partner => partner !== focus.code);
+    const partners = partnerLinesOf(code).filter(partner => partner !== focus.code);
     if (partners.length === 0) return;
     if (partners.every(partner => pinned.has(partner))) {
       for (const partner of partners) pinned.delete(partner);
@@ -1436,7 +1697,9 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
       pin(partners);
     }
     pickedColors = new Map(pinned);
-    pickCountries([...pinned.keys()].filter(pinnedCode => pinnedCode !== focus.code));
+    // The countries on the lines picked: "CHN+RUS" is China and Russia.
+    const pickedLines = [...pinned.keys()].filter(line => line !== focus.code);
+    pickCountries(pickedLines.flatMap(membersOf));
     placeDots(dots, shownEdge, pinned, sectionHeight);
     showPinned();
     showCursor();
@@ -1461,7 +1724,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   // Each name checked in its country's color, or unchecked without one.
   function showPinned() {
     for (const [code, button] of nameButtons) {
-      const color = pinned.get(code);
+      const color = pinned.get(lineOf(code));
       button.classList.toggle("colored", Boolean(color));
       button.setAttribute("aria-pressed", String(Boolean(color)));
       if (color) button.style.setProperty("--country-color", color);
@@ -1482,8 +1745,8 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     for (const code of pinned.keys()) {
       if (listedCodes.has(code)) continue;
       // Sorted, as their codes are ("RUS+UKR"), so they're in the order the chart names them.
-      const partners = partnersOf(code);
-      const codesTogether = [...pinned.keys()].filter(pinnedCode => partners.has(pinnedCode)).sort();
+      const partnerLines = new Set(partnerLinesOf(code));
+      const codesTogether = [...pinned.keys()].filter(pinnedCode => partnerLines.has(pinnedCode)).sort();
       const pickedName = document.createElement("span");
       pickedName.className = "picked-name";
       for (const codeTogether of codesTogether) {
@@ -1493,7 +1756,8 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
         dot.style.background = pinned.get(codeTogether);
         pickedName.append(dot);
       }
-      const namesTogether = codesTogether.map(codeTogether => names[codeTogether] ?? codeTogether);
+      // Each country's name, for a line the visitor has combined too: "China + Russia".
+      const namesTogether = codesTogether.flatMap(membersOf).map(member => names[member] ?? member);
       pickedName.append(namesTogether.join(" + "));
       pickedNames.push(pickedName);
     }
@@ -1516,11 +1780,15 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
 
 // The button showing the picked countries opens the panel to pick them in, which stays
 // open from one pick to the next. onResize: called when the button's width changes.
-function setUpCountriesDropdown({ onResize }) {
+// onClose: called as it closes. onEscape: called first on Escape, which closes the
+// panel unless it returns true.
+function setUpCountriesDropdown({ onResize, onClose, onEscape }) {
   const toggle = document.getElementById("countries-toggle");
   const panel = document.getElementById("gaps-dots-countries");
   const dropdown = panel.parentElement;
   const setOpen = isOpen => {
+    const isClosing = !isOpen && !panel.hidden;
+    if (isClosing) onClose();
     panel.hidden = !isOpen;
     toggle.setAttribute("aria-expanded", String(isOpen));
   };
@@ -1548,7 +1816,9 @@ function setUpCountriesDropdown({ onResize }) {
 
   toggle.addEventListener("click", () => setOpen(panel.hidden));
   dropdown.addEventListener("keydown", event => {
-    if (event.key === "Escape" && !panel.hidden) closeToToggle();
+    if (event.key !== "Escape" || panel.hidden) return;
+    const isHandled = onEscape();
+    if (!isHandled) closeToToggle();
   });
   // Closes when a click or focus lands anywhere else.
   document.addEventListener(
@@ -1613,7 +1883,8 @@ function highlightedColors(dots, focus, colorsBefore) {
   // Each country's own coverage: in the years it's combined, it shares a dot, so those
   // don't count.
   for (const dot of dots) {
-    if (dot.members) continue;
+    const isOnSeveralLines = dot.lineCodes.length > 1;
+    if (isOnSeveralLines) continue;
     if (colors.has(dot.code)) continue;
     totalCoverage.set(dot.code, (totalCoverage.get(dot.code) ?? 0) + dot.mentionsPercentage);
   }
@@ -1622,6 +1893,26 @@ function highlightedColors(dots, focus, colorsBefore) {
   const keptColors = new Set(mostCovered.map(code => colorsBefore.get(code)));
   const freeColors = OTHER_HIGHLIGHT_COLORS.filter(color => !keptColors.has(color));
   for (const code of mostCovered) colors.set(code, colorsBefore.get(code) ?? freeColors.shift());
+  return colors;
+}
+
+// The colors before, on the lines now: a line that's gone, as its countries were combined or
+// shown apart, gives its color to the first of its countries still in the chart.
+function carriedOverColors(colorsBefore, inChart, lineOf) {
+  const colors = new Map();
+  for (const [lineBefore, color] of colorsBefore) {
+    if (inChart.has(lineBefore)) {
+      colors.set(lineBefore, color);
+      continue;
+    }
+    for (const member of membersOf(lineBefore)) {
+      const line = lineOf(member);
+      if (inChart.has(line) && !colors.has(line)) {
+        colors.set(line, color);
+        break;
+      }
+    }
+  }
   return colors;
 }
 
@@ -1768,7 +2059,11 @@ function drawCountryNames(codes, names, focus, { onClick }) {
 function startJoined(dot, { positions }) {
   const starts = [];
   for (const code of dot.lineCodes) {
-    const wasAt = positions.get(lineKey(code, dot));
+    // A line of countries the visitor has just combined starts where the first of them was.
+    let wasAt = positions.get(lineKey(code, dot));
+    for (const member of membersOf(code)) {
+      wasAt ??= positions.get(lineKey(member, dot));
+    }
     starts.push(wasAt ?? { x: dot.x, y: 0, lineGap: 0 });
   }
   Object.assign(dot, starts[0]);
@@ -1936,7 +2231,9 @@ function showCutoffNote({ noun }) {
   const note = document.createElement("p");
   note.className = "note";
   note.textContent = `Includes countries with at least ${MIN_PERCENTAGE * 100}% of coverage or ${noun} in any year.`;
-  document.getElementById("gaps-dots-countries").append(note);
+  // Under the heading, to say which countries are in the list before it starts.
+  const heading = document.querySelector("#gaps-dots-countries h3");
+  heading.after(note);
 }
 
 // A Chart.js plugin writing the left axis's labels, all centered across it: a number
@@ -2423,7 +2720,7 @@ const pinnedAndHoveredInFront = {
 
     // The hovered country's line over everything, or for combined countries, each one's line.
     const hoveredDots = new Map();
-    for (const code of membersOf(chart.$hoveredCode)) {
+    for (const code of chart.$linesOf(chart.$hoveredCode)) {
       const hoveredPoints = countryPoints(chart, code);
       ctx.save();
       ctx.lineJoin = "round";

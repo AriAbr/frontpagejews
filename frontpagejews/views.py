@@ -13,7 +13,7 @@ from django.views.generic import TemplateView
 from frontpagejews import gdelt
 from frontpagejews.countries import country_name
 from frontpagejews.news_coverage import OUTLETS
-from frontpagejews.site_data import FOCUS, periods, site_data
+from frontpagejews.site_data import FOCUS, country_sets_data, periods, site_data
 
 # For visitors to paste into a new Claude chat (see claude.js). It only
 # connects Claude to the data, so the visitor steers the conversation.
@@ -64,8 +64,19 @@ def data(request):
     return HttpResponse(cached_data_json(latest_day), content_type="application/json")
 
 
+def country_sets(request):
+    latest_day = max(gdelt.cached_days(), default=None)
+    return HttpResponse(cached_country_sets_json(latest_day), content_type="application/json")
+
+
 # Kept as JSON, as building it reads every cached day: only built again once a
 # new day's been fetched (`latest_day`, which is only part of the key).
 @cache
 def cached_data_json(latest_day):
     return json.dumps(site_data(periods()), cls=DjangoJSONEncoder)
+
+
+# The same, for country-sets.json.
+@cache
+def cached_country_sets_json(latest_day):
+    return json.dumps(country_sets_data(periods()), cls=DjangoJSONEncoder)
