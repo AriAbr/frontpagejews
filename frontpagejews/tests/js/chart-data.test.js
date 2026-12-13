@@ -158,6 +158,12 @@ describe("measuresByYear, combining countries", () => {
     assert.deepEqual(combined.sharedPercentageByCountry, { RUS: 25 / 40, UKR: 25 / 30 });
   });
 
+  test("leaves countries apart that the visitor has shown apart", () => {
+    const [year] = measuresByYear(data, ["bbc"], "population", LAST_MONTHS, [["RUS", "UKR"]]);
+
+    assert.deepEqual(year.measures.map(country => country.code).sort(), ["CHN", "RUS", "UKR"]);
+  });
+
   test("leaves countries apart when only one's coverage mostly mentions the other", () => {
     // 25 of Russia's 60 articles mention Ukraine: under half.
     const lopsided = siteData([{ mentions_by_outlet: { bbc: { RUS: 60, UKR: 30 } }, shared_mentions_by_outlet: shared, benchmark_figures: figures }]);

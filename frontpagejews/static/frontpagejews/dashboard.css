@@ -478,6 +478,24 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border
 #gaps-dots-countries ul { columns: 3; column-gap: 8px; margin: 0 -6px; padding: 0; list-style: none; }
 #gaps-dots-countries li { break-inside: avoid; }
 #gaps-dots-countries .note { margin: 0; font-size: 0.75rem; line-height: 1.4; color: var(--muted); }
+/* Under the names: the countries combined, and those the visitor has shown apart. */
+#gaps-dots-countries .combined-countries { grid-column: 1 / -1; display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 0.85rem; }
+#gaps-dots-countries .combined-list { columns: auto; display: grid; gap: 2px; }
+/* A stroke of each one's line, their names over what's become of them, and the button on the right. */
+#gaps-dots-countries .combined-list li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; grid-template-areas: "glyph name button" ". description button";
+                                         align-items: center; column-gap: 10px; padding: 5px 6px; border-radius: 6px; }
+#gaps-dots-countries .combined-list li[data-code]:hover { background: color-mix(in srgb, var(--border) 45%, transparent); }
+#gaps-dots-countries .ribbon-glyph { grid-area: glyph; display: flex; flex-direction: column; }
+#gaps-dots-countries .ribbon-glyph span { height: 3px; background: var(--country-color); }
+#gaps-dots-countries .ribbon-glyph span:first-child { border-radius: 2px 2px 0 0; }
+#gaps-dots-countries .ribbon-glyph span:last-child { border-radius: 0 0 2px 2px; }
+#gaps-dots-countries .group-name { grid-area: name; }
+#gaps-dots-countries .group-description { grid-area: description; color: var(--muted); font-size: 0.8rem; }
+#gaps-dots-countries .combined-list button { grid-area: button; margin-left: auto; padding: 1px 10px; font: inherit; font-size: 0.8rem; color: var(--fg); background: none;
+                                             border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+#gaps-dots-countries .combined-list button:hover { background: var(--border); }
+/* Done on the right, under the countries combined as beside the note without them. */
+#gaps-dots-countries .combined-countries ~ .done { grid-column: 2; }
 .country-name { display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: 100%; height: 28px; padding: 0 6px; font: inherit; font-size: 0.85rem; text-align: left; color: var(--prose);
                 background: none; border: 0; border-radius: 4px; cursor: pointer; touch-action: manipulation; }
 .country-name .label { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
