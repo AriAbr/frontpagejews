@@ -53,6 +53,7 @@
 // straight scale: a line going further fades out at the edge, and
 // if the country has a color or is hovered, each year's figure is there ("↓ 85×"). A button under the chart zooms out to every gap's true size, and
 // back.
+import { track } from "./analytics.js";
 import { axisWidth, BACKGROUND, COLORS, drawArrow, fadeScrollEdges, FOREGROUND, pinnedAxis } from "./chart-common.js";
 import { BENCHMARK_DISPLAY_SETTINGS } from "./benchmark-display-settings.js";
 import { drawingSignal, untilNextDrawing } from "./drawing.js";
@@ -1557,6 +1558,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     toggle.append(label);
     toggle.addEventListener("click", () => {
       isCalculationOpen = !isCalculationOpen;
+      if (isCalculationOpen) track("calculation_open");
       drawPanel();
     });
     return toggle;
@@ -1750,8 +1752,10 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
     if (partners.length === 0) return;
     if (partners.every(partner => pinned.has(partner))) {
       for (const partner of partners) pinned.delete(partner);
+      track("country_unpick", { country: code });
     } else {
       pin(partners);
+      track("country_pick", { country: code });
     }
     pickedColors = new Map(pinned);
     // The countries on the lines picked: "CHN+RUS" is China and Russia.
