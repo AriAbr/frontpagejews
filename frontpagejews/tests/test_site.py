@@ -152,6 +152,35 @@ def describe_site_data():
     def test_has_no_periods_with_nothing_cached():
         assert page_data()["periods"] == []
 
+    def test_gives_the_articles_shared_by_countries_mostly_covered_together():
+        """Most of Russia's coverage mentions Ukraine, and most of Ukraine's mentions
+        Russia, but not China's"""
+        cache_day(
+            "2026-09-22", {"abcnews.go.com": {"RUS,UKR": 30, "CHN,RUS,UKR": 2, "RUS": 10, "CHN": 50}}
+        )
+
+        shared = page_data()["periods"][-1]["shared_mentions_by_outlet"]
+
+        assert shared["abc"] == {"RUS,UKR": 32}
+
+    def test_leaves_out_countries_only_one_of_which_is_mostly_covered_with_the_other():
+        """Most of Lebanon's coverage mentions Israel, but not the other way round"""
+        cache_day("2026-09-22", {"abcnews.go.com": {"ISR,LBN": 9, "LBN": 1, "ISR": 90}})
+
+        assert page_data()["periods"][-1]["shared_mentions_by_outlet"]["abc"] == {}
+
+    def test_takes_countries_mostly_covered_together_at_any_one_outlet():
+        """Whichever outlets are chosen, the page can combine them"""
+        cache_day(
+            "2026-09-22",
+            {"abcnews.go.com": {"RUS,UKR": 10, "CHN": 10}, "foxnews.com": {"RUS": 10, "UKR": 10}},
+        )
+
+        shared = page_data()["periods"][-1]["shared_mentions_by_outlet"]
+
+        assert shared["abc"] == {"RUS,UKR": 10}
+        assert shared["fox"] == {}
+
     def test_names_every_country_mentioned_or_with_a_benchmark_figure_but_the_home_countries():
         cache_day("2026-09-22", {"abcnews.go.com": {"ISR,UKR": 10, "USA": 1}})
         cache_figures("population", CHN=90, USA=340)

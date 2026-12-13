@@ -15,6 +15,7 @@ export function siteData(periods = []) {
       first_date: "2025-12-01",
       last_date: "2026-11-30",
       mentions_by_outlet: {},
+      shared_mentions_by_outlet: {},
       ...period,
       benchmark_figures: { population: {}, gdp: {}, conflict_deaths: {}, ...period.benchmark_figures },
     })),

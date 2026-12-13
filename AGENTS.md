@@ -77,6 +77,10 @@ the trap -- it would shadow `coverage.py` the moment `pytest-cov` is added.
 
 ## Conventions
 
+- Readability first: code should make sense on a first read. One step per line,
+  a named variable for each meaningful intermediate, plain loops over dense
+  chains, short lines, and comments in plain, full sentences. Order files
+  top-down: the entry point first, plumbing last.
 - Everything environment-specific comes from `os.environ`, loaded from a
   gitignored `.env` by `python-dotenv` at the top of `app/settings.py`.
   `.env.example` lists the keys with no values.

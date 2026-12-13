@@ -6,10 +6,13 @@ visitor's choice. The page shows each finished year and the last 12 months
 (`LAST_12_MOS_DAYS` days), so each is a period here, with each outlet's mentions added
 up over the days it has data for (see `has_data`).
 
-`data.json` (`site_data`) has each period's mentions by country.
+`data.json` (`site_data`) has each period's mentions by country. It also has
+the articles shared by countries the page might combine automatically (see
+`default_combinable_codes`), so the page can count those articles once.
 """
 
 from datetime import UTC, datetime, timedelta
+from itertools import combinations
 
 from frontpagejews import benchmarks, gdelt
 from frontpagejews.countries import CODES_TAKING_THE, country_name
@@ -36,6 +39,12 @@ DEFAULT_BENCHMARK = "composite"
 # Fewer from a GDELT outlet in a day, and the day is taken to be missing its
 # articles (see `has_data`).
 MIN_MENTIONS_PER_DAY = 10
+# Two countries are combined in a year when at least this much of each one's
+# coverage mentions the other. The same as MOST_OF_EACH in chart-data.js.
+MOST_OF_EACH = 0.5
+# The percentage of coverage or of a benchmark a country needs in a year to be
+# on the chart. The same as MIN_PERCENTAGE in gaps-dots-chart.js.
+MIN_PERCENTAGE = 0.02
 
 
 def with_merged_israel_mentions(country_set_mentions):
@@ -207,6 +216,7 @@ def site_data(shown_periods):
     ]
     mentioned_country_codes = set()
     page_periods = []
+    chartable_country_codes = chartable_codes(shown_periods)
     for shown_period in shown_periods:
         mentions_by_outlet = {
             slug: mentions_by_country(country_set_mentions)
@@ -214,6 +224,11 @@ def site_data(shown_periods):
         }
         for mentions in mentions_by_outlet.values():
             mentioned_country_codes.update(mentions)
+        country_set_mentions_by_outlet = shown_period["country_set_mentions_by_outlet"]
+        # Only the countries the chart might show and might combine automatically.
+        combinable_codes = (
+            default_combinable_codes(country_set_mentions_by_outlet) & chartable_country_codes
+        )
         page_periods.append(
             {
                 "year": shown_period["year"],
@@ -221,6 +236,9 @@ def site_data(shown_periods):
                 "last_date": shown_period["last_date"],
                 "benchmark_figures": shown_period["benchmark_figures"],
                 "mentions_by_outlet": mentions_by_outlet,
+                "shared_mentions_by_outlet": shared_country_set_mentions_by_outlet(
+                    country_set_mentions_by_outlet, combinable_codes
+                ),
             }
         )
     benchmarked_country_codes = {code for figures in figures_by_benchmark for code in figures}
@@ -236,6 +254,97 @@ def site_data(shown_periods):
         # For "Data updated 2 hours ago", worked out in the browser.
         "last_fetched": last_fetched.isoformat(timespec="seconds") if last_fetched else None,
     }
+
+
+def shared_country_set_mentions_by_outlet(country_set_mentions_by_outlet, combinable_codes):
+    """For each outlet, articles mentioning two or more combinable countries, by
+    the whole set of them they mention (other countries dropped). With {"RUS", "UKR"}:
+
+        {"DEU,RUS,UKR": 2, "RUS,UKR": 1, "RUS": 4} -> {"RUS,UKR": 3}
+
+    Whole sets, so the page can count an article once even when it mentions three
+    combined countries (see withCombinedMentions in chart-data.js).
+    """
+    shared_by_outlet = {}
+    for slug, country_set_mentions in country_set_mentions_by_outlet.items():
+        outlet_shared_mentions = {}
+        for country_set_key, mention_count in country_set_mentions.items():
+            combinable_mentioned = set(country_set_key.split(",")) & combinable_codes
+            if len(combinable_mentioned) < 2:
+                continue
+            shared_key = gdelt.country_set_key(combinable_mentioned)
+            outlet_shared_mentions[shared_key] = (
+                outlet_shared_mentions.get(shared_key, 0) + mention_count
+            )
+        shared_by_outlet[slug] = outlet_shared_mentions
+    return shared_by_outlet
+
+
+def default_combinable_codes(country_set_mentions_by_outlet):
+    """The countries the page might combine automatically, whichever outlets
+    the visitor picks, so data.json only needs their shared articles. A pair
+    is kept if each one passes MOST_OF_EACH at some outlet: a mix of outlets
+    can't beat the best single one.
+    """
+    # (country, other_country) pairs where, at some outlet, most of the country's
+    # coverage mentions the other country.
+    mostly_covered_with = set()
+    for country_set_mentions in country_set_mentions_by_outlet.values():
+        mentions = mentions_by_country(country_set_mentions)
+        shared_mentions_by_pair = mentions_by_country_pair(country_set_mentions)
+        for (country, other_country), shared_count in shared_mentions_by_pair.items():
+            if shared_count >= MOST_OF_EACH * mentions[country]:
+                mostly_covered_with.add((country, other_country))
+            if shared_count >= MOST_OF_EACH * mentions[other_country]:
+                mostly_covered_with.add((other_country, country))
+
+    combinable_codes = set()
+    for country, other_country in mostly_covered_with:
+        if (other_country, country) in mostly_covered_with:
+            combinable_codes.add(country)
+            combinable_codes.add(other_country)
+    return combinable_codes
+
+
+def mentions_by_country_pair(country_set_mentions):
+    """Articles by each pair of countries they mention, for testing pairs against
+    MOST_OF_EACH. An article mentioning three countries counts for each of its
+    three pairs:
+
+        {"BLR,RUS,UKR": 2} -> {("BLR", "RUS"): 2, ("BLR", "UKR"): 2, ("RUS", "UKR"): 2}
+    """
+    pair_mentions = {}
+    for country_set_key, mention_count in country_set_mentions.items():
+        country_codes = sorted(country_set_key.split(","))
+        for pair in combinations(country_codes, 2):
+            pair_mentions[pair] = pair_mentions.get(pair, 0) + mention_count
+    return pair_mentions
+
+
+def chartable_codes(shown_periods):
+    """Every country the chart might show, whichever outlets and benchmark the
+    visitor picks: those with at least MIN_PERCENTAGE of some outlet's coverage,
+    or of some benchmark, in some period.
+
+    That's enough because the chart averages outlets, and the composite averages
+    benchmarks, and an average is never more than its largest part.
+    """
+    chartable = {FOCUS}
+    for shown_period in shown_periods:
+        for country_set_mentions in shown_period["country_set_mentions_by_outlet"].values():
+            mentions = mentions_by_country(country_set_mentions)
+            chartable.update(codes_with_min_percentage(mentions))
+        for figures in shown_period["benchmark_figures"].values():
+            chartable.update(codes_with_min_percentage(figures))
+    return chartable
+
+
+def codes_with_min_percentage(counts_by_country):
+    """The countries with at least MIN_PERCENTAGE of the total."""
+    total = sum(counts_by_country.values())
+    if total == 0:
+        return set()
+    return {code for code, count in counts_by_country.items() if count / total >= MIN_PERCENTAGE}
 
 
 def has_data(country_set_mentions):

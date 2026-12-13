@@ -8,15 +8,48 @@
 // home country (the US): most of its mentions are home news, a different
 // thing from foreign coverage. Coverage is compared with one benchmark at a
 // time, the visitor's choice.
+//
+// Countries covered as one story are combined, year by year. Two countries are
+// combined in a year when most of each one's coverage mentions the other (see
+// MOST_OF_EACH). Combined, they count as one country with a code like
+// "RUS+UKR": an article mentioning both counts once, and their benchmark
+// figures are added together.
 
 const sum = numbers => numbers.reduce((total, n) => total + n, 0);
 
-export const countryName = (data, code) => data.names[code] ?? code;
+// Two countries are combined in a year when at least this much of each one's
+// coverage mentions the other. The same as MOST_OF_EACH in site_data.py.
+export const MOST_OF_EACH = 0.5;
 
-// A country's name as it goes in the middle of a sentence: "the UK".
+// The countries in a code: "RUS+UKR" -> ["RUS", "UKR"], "ISR" -> ["ISR"].
+export const membersOf = code => code.split("+");
+
+// The code for combined countries: ["UKR", "RUS"] -> "RUS+UKR". Sorted, so the
+// same countries always get the same code.
+export function combinedCode(codes) {
+  const sorted = [...codes].sort();
+  return sorted.join("+");
+}
+
+// A country's name: "Russia", or for combined countries, "Russia + Ukraine".
+export function countryName(data, code) {
+  const names = membersOf(code).map(member => data.names[member] ?? member);
+  return names.join(" + ");
+}
+
+// A country's name as it goes in the middle of a sentence: "the UK", or for
+// combined countries, "Russia and Ukraine".
 export function countryNameInSentence(data, code) {
-  const name = countryName(data, code);
-  return data.codes_taking_the.includes(code) ? `the ${name}` : name;
+  const names = [];
+  for (const member of membersOf(code)) {
+    const name = data.names[member] ?? member;
+    if (data.codes_taking_the.includes(member)) names.push(`the ${name}`);
+    else names.push(name);
+  }
+  if (names.length === 1) return names[0];
+  // "Russia and Ukraine", or "Russia, Ukraine and Belarus".
+  const allButLast = names.slice(0, -1).join(", ");
+  return `${allButLast} and ${names.at(-1)}`;
 }
 
 // Each period's measures for every country, for the gaps by year
@@ -29,15 +62,150 @@ export function countryNameInSentence(data, code) {
 // { population: { figures: { ISR: 10e6, ... }, percentages: { ISR: 0.001, ... } }, ... },
 // or null for another benchmark.
 // lastMonthsName: what to call the last 12 months, LAST_MONTHS in formats.js.
+// Combined countries' measures also have their members, and each member's name
+// as it goes in a sentence, so the page can color each name.
 export function measuresByYear(data, selectedOutlets, benchmark, lastMonthsName) {
   const years = [];
   for (const period of data.periods) {
-    const benchmarkFigures = withComposite(period.benchmark_figures, Object.keys(data.names), COMPOSITE_WEIGHTS);
+    // Combine the countries covered as one story this year.
+    const groups = combinedGroups(period, selectedOutlets);
+    const mentionsByOutlet = withCombinedMentions(period.mentions_by_outlet, period.shared_mentions_by_outlet, groups);
+    const figures = withCombinedFigures(period.benchmark_figures, groups);
+
+    const groupCodes = groups.map(group => combinedCode(group.members));
+    const allCodes = [...Object.keys(data.names), ...groupCodes];
+    const benchmarkFigures = withComposite(figures, allCodes, COMPOSITE_WEIGHTS);
     const compositeParts = benchmark === "composite" ? compositePartsFrom(benchmarkFigures) : null;
-    const measures = countryMeasures(data, period.mentions_by_outlet, benchmarkFigures[benchmark], selectedOutlets);
+    const measures = countryMeasures(data, mentionsByOutlet, benchmarkFigures[benchmark], selectedOutlets);
+
+    for (const measure of measures) {
+      const members = membersOf(measure.code);
+      if (members.length === 1) continue;
+      measure.members = members;
+      measure.memberNamesInSentence = members.map(code => countryNameInSentence(data, code));
+    }
     years.push({ year: period.year ?? lastMonthsName, measures, compositeParts });
   }
   return years;
+}
+
+// The countries to combine in a period, as [{ members: ["RUS", "UKR"] }, ...].
+// Two countries are combined when, over the selected outlets together, most of
+// each one's coverage mentions the other. If Russia goes with Ukraine and
+// Ukraine with Belarus, all three are one group.
+function combinedGroups(period, selectedOutlets) {
+  const outletsWithData = selectedOutlets.filter(slug => period.mentions_by_outlet[slug]);
+  const mentionsByCountry = addedUpOverOutlets(period.mentions_by_outlet, outletsWithData);
+  const sharedMentionsByCountrySet = addedUpOverOutlets(period.shared_mentions_by_outlet, outletsWithData);
+  const sharedMentionsByPair = mentionsByCountryPair(sharedMentionsByCountrySet);
+
+  const groups = [];
+  for (const [pairKey, sharedCount] of Object.entries(sharedMentionsByPair)) {
+    const [country, otherCountry] = pairKey.split(",");
+    const isMostOfCountryCoverage = sharedCount >= MOST_OF_EACH * mentionsByCountry[country];
+    const isMostOfOtherCountryCoverage = sharedCount >= MOST_OF_EACH * mentionsByCountry[otherCountry];
+    if (isMostOfCountryCoverage && isMostOfOtherCountryCoverage) addPair(groups, country, otherCountry);
+  }
+
+  for (const groupCodes of groups) groupCodes.sort();
+  return groups.map(groupCodes => ({ members: groupCodes }));
+}
+
+// Each outlet's counts added up over some outlets:
+// { bbc: { RUS: 3 }, cnn: { RUS: 2 } } -> { RUS: 5 }.
+function addedUpOverOutlets(countsByOutlet, outlets) {
+  const totals = {};
+  for (const slug of outlets) {
+    const outletCounts = countsByOutlet[slug] ?? {};
+    for (const [countryOrSet, count] of Object.entries(outletCounts)) {
+      totals[countryOrSet] = (totals[countryOrSet] ?? 0) + count;
+    }
+  }
+  return totals;
+}
+
+// Shared articles by each pair of countries they mention, for testing pairs against
+// MOST_OF_EACH. An article mentioning three countries counts for each of its three pairs:
+// { "BLR,RUS,UKR": 2 } -> { "BLR,RUS": 2, "BLR,UKR": 2, "RUS,UKR": 2 }.
+function mentionsByCountryPair(sharedMentionsByCountrySet) {
+  const pairMentions = {};
+  for (const [countrySetKey, sharedCount] of Object.entries(sharedMentionsByCountrySet)) {
+    const countryCodes = countrySetKey.split(",");
+    for (const [index, country] of countryCodes.entries()) {
+      for (const otherCountry of countryCodes.slice(index + 1)) {
+        const pairKey = `${country},${otherCountry}`;
+        pairMentions[pairKey] = (pairMentions[pairKey] ?? 0) + sharedCount;
+      }
+    }
+  }
+  return pairMentions;
+}
+
+// Puts two countries in the same group: a new one if neither has a group yet,
+// or the group of whichever has one. If both are already in different groups,
+// those two groups become one.
+function addPair(groups, country, otherCountry) {
+  const groupOfCountry = groups.find(groupCodes => groupCodes.includes(country));
+  const groupOfOtherCountry = groups.find(groupCodes => groupCodes.includes(otherCountry));
+  if (!groupOfCountry && !groupOfOtherCountry) {
+    groups.push([country, otherCountry]);
+  } else if (!groupOfOtherCountry) {
+    groupOfCountry.push(otherCountry);
+  } else if (!groupOfCountry) {
+    groupOfOtherCountry.push(country);
+  } else if (groupOfCountry !== groupOfOtherCountry) {
+    groupOfCountry.push(...groupOfOtherCountry);
+    groups.splice(groups.indexOf(groupOfOtherCountry), 1);
+  }
+}
+
+// Each outlet's mentions by country, with each group counted as one country.
+// An article mentioning several countries in a group counts once for the group.
+export function withCombinedMentions(mentionsByOutlet, sharedMentionsByOutlet, groups) {
+  const combined = {};
+  for (const [slug, outletMentions] of Object.entries(mentionsByOutlet)) {
+    const mentionsByCountry = { ...outletMentions };
+    const sharedMentionsByCountrySet = sharedMentionsByOutlet[slug] ?? {};
+    for (const { members } of groups) {
+      const groupCount = groupMentionCount(members, mentionsByCountry, sharedMentionsByCountrySet);
+      for (const code of members) delete mentionsByCountry[code];
+      if (groupCount > 0) mentionsByCountry[combinedCode(members)] = groupCount;
+    }
+    combined[slug] = mentionsByCountry;
+  }
+  return combined;
+}
+
+// How many articles mention any of a group's countries. Adding up each one's
+// mentions counts an article mentioning two of them twice, so the extra counts
+// are taken off: once for an article mentioning two, twice for three.
+function groupMentionCount(members, mentionsByCountry, sharedMentionsByCountrySet) {
+  let articleCount = 0;
+  for (const code of members) articleCount += mentionsByCountry[code] ?? 0;
+  for (const [countrySetKey, sharedCount] of Object.entries(sharedMentionsByCountrySet)) {
+    const membersMentioned = countrySetKey.split(",").filter(code => members.includes(code));
+    if (membersMentioned.length < 2) continue;
+    const extraTimesCounted = membersMentioned.length - 1;
+    articleCount -= extraTimesCounted * sharedCount;
+  }
+  return articleCount;
+}
+
+// Each benchmark's figures, with each group's countries added together as one
+// country: Russia's population plus Ukraine's, say.
+function withCombinedFigures(benchmarkFigures, groups) {
+  const combined = {};
+  for (const [benchmark, figures] of Object.entries(benchmarkFigures)) {
+    const withGroups = { ...figures };
+    for (const { members } of groups) {
+      const membersWithFigures = members.filter(code => code in figures);
+      for (const code of members) delete withGroups[code];
+      if (membersWithFigures.length === 0) continue;
+      withGroups[combinedCode(members)] = sum(membersWithFigures.map(code => figures[code]));
+    }
+    combined[benchmark] = withGroups;
+  }
+  return combined;
 }
 
 function compositePartsFrom(benchmarkFigures) {
