@@ -15,14 +15,14 @@ import { setUpControls } from "./controls.js";
 import { startNextDrawing } from "./drawing.js";
 import { LAST_MONTHS, timeAgo } from "./formats.js";
 import { drawGapsDotsChart, reserveSentenceRoom } from "./gaps-dots-chart.js";
-import { drawSummaryBar } from "./summary-bar.js";
+import { setUpSummaryBar } from "./summary-bar.js";
 
 // The parts of the page a drawing fills in. Each is copied as the server sent
 // it, before the first drawing, and put back from the copy before each next
 // one, so every drawing starts from the same empty page. Not the chart's
 // canvas, which stays, so the next drawing moves its dots from where they were,
 // and the chart stays scrolled where it was on a phone.
-const DRAWN_PARTS = [".controls", "#summary", "#gaps-dots-sentence", "#gaps-dots-panel"];
+const DRAWN_PARTS = [".controls", "#gaps-dots-sentence", "#gaps-dots-panel"];
 // In the copy too, before the data's fetched.
 reserveSentenceRoom();
 const blankParts = DRAWN_PARTS.map(selector => document.querySelector(selector).cloneNode(true));
@@ -48,6 +48,7 @@ function loadCountrySets() {
 
 // The page's start: the data, then the choices in the address, then every
 // later choice in place.
+setUpSummaryBar();
 const siteData = await fetchJson("data.json");
 // The chart is drawn onto canvases, so its text is in whatever font has
 // loaded by then: wait for Noto Sans.
@@ -130,8 +131,8 @@ function clearDrawing() {
   }
 }
 
-// Fills in the page for the prepared choices: its text, the controls and
-// summary bar, then the chart, or the note that there's no data.
+// Fills in the page for the prepared choices: its text, the controls, then
+// the chart, or the note that there's no data.
 function draw({ data, selectedOutlets, benchmark, pickedCountries, shownApart, combinedByVisitor, countrySets, focus }) {
   const benchmarkDisplaySettings = BENCHMARK_DISPLAY_SETTINGS[benchmark];
   for (const span of document.querySelectorAll(".benchmark-noun")) span.textContent = benchmarkDisplaySettings.noun;
@@ -173,8 +174,6 @@ function draw({ data, selectedOutlets, benchmark, pickedCountries, shownApart, c
       chooseCombining(withCombinedByVisitor({ combinedByVisitor, shownApart }, members));
     },
   };
-  drawSummaryBar({ benchmarkDisplaySettings, selectedOutlets, outletCount: Object.keys(data.outlets).length });
-
   // In case a change of choice before this one failed to load.
   document.getElementById("load-failed").hidden = true;
   const hasData = data.periods.length > 0;

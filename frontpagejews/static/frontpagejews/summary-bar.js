@@ -1,47 +1,22 @@
-// The bar that takes the masthead's place once it scrolls away: the masthead
-// is too tall to keep in view, so this says in a line what's being compared,
-// beside every chart and in screenshots of it.
-import { untilNextDrawing } from "./drawing.js";
-import { describeOutlets } from "./formats.js";
+// The bar that takes the masthead's place once it scrolls away: the site's
+// name, kept in view above the chart and in screenshots of it. The chart's
+// sentence says what it's compared to.
 
-// benchmarkDisplaySettings: the benchmark's entry in BENCHMARK_DISPLAY_SETTINGS.
-// outletCount: how many outlets there are to choose from.
-export function drawSummaryBar({ benchmarkDisplaySettings, selectedOutlets, outletCount }) {
-  const outlets = describeOutlets(selectedOutlets.length, outletCount);
-  const measures = element("span", `Coverage in ${outlets} vs ${benchmarkDisplaySettings.noun}`);
-  const parts = document.createElement("div");
-  parts.append(measures);
-  document.getElementById("summary").append(parts);
-
-  // Shown once the masthead has gone up behind where the bar sits, so what's
-  // below the masthead, the chart, shows just below the bar rather
-  // than behind it. Not before, since until then they say the same. On a phone, where the bar
-  // is only the site's name (dashboard.css), once the masthead's own has.
-  // Again whenever the bar changes size, as it does when the window's resized past a
-  // phone's width.
+// Shows the bar once the masthead's name has scrolled out of the window. Not
+// before, since until then they say the same. The bar is taller than the
+// masthead's padding, so at the top of the page it would sit over the name.
+export function setUpSummaryBar() {
   const bar = document.getElementById("summary-bar");
-  let replacedObserver = null;
-  const watchReplaced = () => {
-    // For the CSS, so a jump to a heading stops below the bar, not behind it.
-    document.documentElement.style.setProperty("--summary-bar-height", `${bar.offsetHeight}px`);
-    const isOnlyName = document.getElementById("summary").offsetHeight === 0;
-    const replaced = document.querySelector(isOnlyName ? ".masthead h1" : ".masthead");
-    replacedObserver?.disconnect();
-    replacedObserver = new IntersectionObserver(([entry]) => {
-      bar.classList.toggle("shown", !entry.isIntersecting);
-    }, { rootMargin: `-${bar.offsetHeight}px 0px 0px 0px` });
-    replacedObserver.observe(replaced);
-  };
-  const barResizeObserver = new ResizeObserver(watchReplaced);
-  barResizeObserver.observe(bar);
-  untilNextDrawing(() => {
-    barResizeObserver.disconnect();
-    replacedObserver?.disconnect();
+  const masthead = document.querySelector(".masthead h1");
+  const mastheadObserver = new IntersectionObserver(([entry]) => {
+    bar.classList.toggle("shown", !entry.isIntersecting);
   });
-}
+  mastheadObserver.observe(masthead);
 
-function element(tag, text) {
-  const created = document.createElement(tag);
-  created.textContent = text;
-  return created;
+  // For the CSS, so a jump to a heading stops below the bar, not behind it.
+  // Again whenever the bar changes size, as when the font loads.
+  const setHeight = () => {
+    document.documentElement.style.setProperty("--summary-bar-height", `${bar.offsetHeight}px`);
+  };
+  new ResizeObserver(setHeight).observe(bar);
 }

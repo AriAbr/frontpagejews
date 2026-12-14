@@ -10,7 +10,7 @@
 /* The header's "How this works" link scrolls down to the About section. */
 html { scroll-behavior: smooth; }
 /* And stops with the heading below the summary bar, which is in view by then
-   (its height is set by the script, as it wraps on a phone). */
+   (its height is set by the script). */
 html { scroll-padding-top: calc(var(--summary-bar-height, 0px) + 12px); }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 body { background: var(--bg); color: var(--fg); font: 15px/1.5 "Noto Sans", system-ui, sans-serif; margin: 0; overflow-x: clip; }
@@ -35,20 +35,12 @@ h1 { font-size: 1.4rem; margin: 0; }
 /* Who made it, smaller, after the subtitle and a dot, in one piece. */
 .masthead .byline { font-size: 0.85rem; }
 .masthead .byline .credit { white-space: nowrap; }
-/* Across the window, with its text lined up with the page's column. */
+/* Across the window, with its text lined up with the page's column. Tall
+   enough to read as the page's header rather than a strip. */
 .summary-bar { visibility: hidden; position: fixed; top: 0; left: 0; right: 0; z-index: 20;
-               padding: 8px max(16px, calc((100% - 1000px) / 2)); background: var(--bg);
-               border-bottom: 1px solid var(--border); font-size: 0.85rem; line-height: 1.35; }
+               padding: 12px max(16px, calc((100% - 1000px) / 2)); background: var(--bg);
+               border-bottom: 1px solid var(--border); font-size: 1.05rem; line-height: 1.35; }
 .summary-bar.shown { visibility: visible; }
-.summary-bar .title-row { justify-content: space-between; }
-.summary-bar a { color: var(--muted); }
-/* Each part of the summary is a flex item, so it wraps whole. The dot
-   between them sits in the gap to a part's left, and where a part starts a
-   line that gap is outside #summary, which clips it. */
-#summary { color: var(--muted); overflow: hidden; }
-#summary > div { display: flex; flex-wrap: wrap; margin-left: -1em; }
-#summary span { margin-left: 1em; }
-#summary span + span::before { content: "·"; display: inline-block; width: 1em; margin-left: -1em; text-align: center; }
 .about p, .methodology p { margin: 0 0 8px; }
 /* Prose, a little larger and more open than the charts' labels, to be read
    rather than scanned. */
@@ -508,9 +500,6 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border
   #gaps-dots-countries { right: auto; width: 760px; }
   #gaps-dots-countries ul { columns: 5; }
 }
-/* On a phone, the summary bar's only the site's name, to leave the chart more of the window.
-   The chart's sentence says what it's compared to. */
-@media (max-width: 699px) { :is(#summary, .summary-bar a) { display: none; } }
 /* On a phone, the border's out in the page's margin, so the chart keeps the page's width. */
 @media (max-width: 699px) {
   #gaps-dots-card { margin-inline: -11px; padding-inline: 10px; }
