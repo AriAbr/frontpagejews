@@ -72,17 +72,9 @@
                  alt="" />
             {{ site_name }}
           </h1>
-          <p class="subtitle">{{ subtitle }}</p>
-          <p class="byline">
-            A project by <a href="https://ariabramowitz.me/" target="_blank" rel="noopener">Ari Abramowitz</a> · <a href="#about">How this works</a>
-            {# Opens the dialog below (see claude.js). #}
-            <span class="claude-item">
-              <span class="separator">·</span>
-              <button type="button" class="claude-link" id="claude-link">
-                Analyze with
-                {% include "frontpagejews/claude_logo.svg" %}
-              </button>
-            </span>
+          <p class="subtitle">
+            {{ subtitle }}
+            <span class="byline"><span class="separator">·</span> A project by <a href="https://ariabramowitz.me/" target="_blank" rel="noopener">Ari Abramowitz</a></span>
           </p>
         </div>
         <div class="controls">
@@ -265,6 +257,21 @@
             The sum over the 12 months shown, as counted by the <a href="https://ucdp.uu.se/" target="_blank" rel="noopener">Uppsala Conflict Data Program</a> (UCDP), or UCDP's latest 12 months where it does not have recent enough data. The latest months come from UCDP's monthly releases, which it checks and revises later.
           </dd>
         </dl>
+        {# The last of the notes: where to look further. In a box, with a button, so it stands out from the notes' text to someone skimming. The button opens the dialog below (see claude.js). #}
+        <div class="explore-box">
+          <div>
+            <h3>Explore the data</h3>
+            <p>
+              Every count and benchmark behind the chart is public, in the site's <a href="https://github.com/AriAbr/frontpagejews/tree/data"
+    target="_blank"
+    rel="noopener">data branch</a> on GitHub.
+            </p>
+          </div>
+          <button type="button" class="claude-link" id="claude-link">
+            <span>Explore with</span>
+            {% include "frontpagejews/claude_logo.svg" %}
+          </button>
+        </div>
       </section>
       <footer>
         <a href="mailto:ari.abramowitz1@gmail.com">ari.abramowitz1@gmail.com</a>

@@ -31,31 +31,13 @@ h1 { font-size: 1.4rem; margin: 0; }
 .logo { width: 1.12em; height: 1.12em; vertical-align: -0.2em; margin: 0 -0.05em 0 -0.2em; }
 /* Always on a line of its own, under the title. */
 .masthead .subtitle { margin: 0; flex-basis: 100%; }
-.masthead .byline { font-size: 0.85rem; margin: 0; }
-/* Like the byline's other links, with Claude's logo to pick it out: its
-   wordmark in the byline's gray and its spark in its orange. The underline
-   runs under the logo too, so the text and the logo read as one link. */
-.masthead .claude-link { display: inline-flex; align-items: center; gap: 0.3em; padding: 0; border: 0;
-                     border-bottom: 1px solid currentColor; font: inherit; line-height: 1; color: inherit;
-                     background: none; cursor: pointer; white-space: nowrap; }
-/* Where the byline won't fit on one line (447px in Noto Sans, so under a
-   480px screen), the Claude link gets a line of its own, with no dot to
-   start it; where it fits, it follows the other links after a dot. */
-.masthead .claude-item { display: block; }
-.masthead .claude-item .separator { display: none; }
-@media (min-width: 480px) {
-  .masthead .claude-item { display: inline; }
-  .masthead .claude-item .separator { display: inline; }
-}
-/* Where there's room for the title and the byline side by side (693px
-   for the byline), the byline moves up beside the title, at the line's
-   end, and the subtitle goes below them on its own line. Narrower, they stack
-   as written: title, subtitle, byline. Moved up any sooner, the byline would
-   wrap onto a line of its own, between the title and the subtitle. The same
-   width as the controls' one row, below, so the masthead changes all at once. */
-@media (min-width: 1010px) {
-  .masthead .byline { order: 1; margin-left: auto; }
-  .masthead .subtitle { order: 2; }
+/* Who made it, smaller, after the subtitle and a dot. Where the two won't fit
+   on one line, on a line of its own under it, with no dot to start it. */
+.masthead .byline { display: block; font-size: 0.85rem; }
+.masthead .byline .separator { display: none; }
+@media (min-width: 640px) {
+  .masthead .byline { display: inline; }
+  .masthead .byline .separator { display: inline; }
 }
 /* Across the window, with its text lined up with the page's column. */
 .summary-bar { visibility: hidden; position: fixed; top: 0; left: 0; right: 0; z-index: 20;
@@ -90,6 +72,22 @@ h1 { font-size: 1.4rem; margin: 0; }
 /* The sources, linked where they're named: brighter than the muted text
    around them, rather than bold, so they stand out without shouting. */
 .methodology a { color: var(--fg); text-underline-offset: 3px; }
+/* Where to look further, set off like the quote under About, by a rule on its left, here in
+   Claude's orange, and on a faintly lighter panel, so it reads as one piece: the note, and
+   the button beside it, or under it where they won't fit side by side. The note gives way
+   first, down to 300px, so the button stays beside it. */
+.explore-box { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px;
+               margin-top: 28px; padding: 16px 20px 16px 18px; border-left: 2px solid #d97757;
+               background: color-mix(in srgb, var(--border) 25%, transparent); }
+.explore-box > div { flex: 1 1 300px; }
+.explore-box h3 { margin-top: 0; }
+.explore-box p { margin: 0; }
+/* In the page's own sans-serif, like its other buttons, with Claude's logo for its name: the
+   wordmark in the text color and the spark in Claude's orange. */
+.explore-box .claude-link { display: inline-flex; align-items: center; gap: 0.35em; padding: 8px 16px;
+                            font: 600 0.9rem "Noto Sans", system-ui, sans-serif; color: var(--fg); background: none;
+                            border: 1px solid var(--border); border-radius: 6px; cursor: pointer; white-space: nowrap; }
+.explore-box .claude-link:hover { background: var(--border); }
 /* A definition in two paragraphs keeps the gap after it the same as the others'. */
 .methodology dd p:last-child { margin-bottom: 0; }
 /* The NYT's logo, after the sentence naming it as a source, centered on its line.
