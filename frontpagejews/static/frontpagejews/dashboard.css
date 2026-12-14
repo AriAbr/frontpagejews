@@ -97,14 +97,16 @@ p { color: var(--muted); margin: 0 0 16px; }
 a { color: inherit; }
 /* The controls are the chart's title: "Coverage of [Israel…] in [All 7 outlets]
    vs [Composite score]", in one row where they fit, the countries' box taking
-   what the others leave. On a phone, stacked, each heading beside its box,
-   and every box the same width: headings in one column, boxes in the other. */
+   what the others leave. Narrower, in two rows or three (below). */
 .controls { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-top: 24px; }
 .controls > * { display: flex; align-items: center; gap: 10px; }
 .controls .heading { font-size: 1.1rem; font-weight: 600; white-space: nowrap; }
 /* The benchmark's and the outlets' buttons, drawn with the chevron. Blocks, so an empty one,
-   before the script fills it in, doesn't sit on a line of text a little taller than it. */
-#benchmark-toggle, #outlets-toggle { display: block; font: inherit; width: 180px; padding: 3px 28px 3px 10px; text-align: left; cursor: pointer;
+   before the script fills it in, doesn't sit on a line of text a little taller than it. The
+   same width, with room to spare past their longest labels ("3 of 6 outlets", "Composite
+   score"), so changing a choice never moves the others. */
+#benchmark-toggle, #outlets-toggle { width: 180px; }
+#benchmark-toggle, #outlets-toggle { display: block; font: inherit; padding: 3px 28px 3px 10px; text-align: left; cursor: pointer;
                                     appearance: none; color: var(--fg); border: 1px solid var(--border); border-radius: 6px;
                                     background: var(--bg) var(--chevron) no-repeat right 10px center; }
 /* One line, like the others: what each benchmark is shows in the open list.
@@ -112,13 +114,29 @@ a { color: inherit; }
    jump. */
 #benchmark-toggle { min-height: calc(1.5em + 8px); }
 #benchmark-toggle .description { display: none; }
-/* In one row, from where there's room for the countries' box to show a
-   few names. Stacked, the boxes fill the column on a phone, up to a width that
-   still reads as a box on a tablet. */
-@media (max-width: 1009px) {
-  .controls { display: grid; grid-template-columns: max-content minmax(0, 320px); gap: 8px 12px; }
+/* In one row, from where there's room for the countries' box to show a few names.
+   Narrower, the headings are in one column, right-aligned, and the boxes in the
+   column beside them. */
+@media (max-width: 979px) {
+  .controls { display: grid; gap: 8px 12px; }
   .controls .heading { text-align: right; }
   .controls > * { display: contents; }
+}
+/* On a tablet, two rows: "in [outlets] vs [benchmark]", and over it the countries'
+   box, ending where the benchmark's does. The two boxes, the same width, grow with the
+   window, up to where the controls are 600px wide. The countries' panel is as wide as the controls,
+   so it lines up with both rows. */
+@media (min-width: 540px) and (max-width: 979px) {
+  .controls { grid-template-columns: max-content minmax(165px, 1fr) max-content minmax(165px, 1fr); max-width: 600px; }
+  /* Its names don't widen it: any that don't fit are counted after it ("+2"). */
+  .countries-dropdown { grid-column: 2 / -1; contain: inline-size; }
+  #benchmark-toggle, #outlets-toggle { width: 100%; }
+}
+/* On a phone, three rows, every box the column's width. The chart's card reaches out
+   into the page's margin there, so the boxes reach out with it on the right, to end
+   where it does. */
+@media (max-width: 539px) {
+  .controls { grid-template-columns: max-content minmax(0, 1fr); margin-right: -11px; }
   #benchmark-toggle, #outlets-toggle { width: 100%; }
 }
 /* The benchmark's list: each benchmark's label, and under it in
@@ -166,18 +184,20 @@ html.drawing #charts { opacity: 0.45; transition-delay: 0.15s; }
 h2 { font-size: 1.1rem; margin: 40px 0 4px; }
 /* The controls are the chart's title, so its heading is only for screen readers. */
 #gaps-by-year-section h2 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-@media (min-width: 1010px) {
+@media (min-width: 980px) {
   .countries-control { flex: 1; min-width: 0; }
   .countries-dropdown { flex: 1; min-width: 0; }
 }
-@media (max-width: 1009px) {
-  /* Two lines, for the few it starts with. */
+/* On a phone, two lines, for the few it starts with. From 540px, one line has room for
+   them, and any more that don't fit are counted after it ("+2"). */
+@media (max-width: 539px) {
   .picked-names { height: 3em; }
   #countries-toggle { min-height: calc(3em + 8px); }
+}
+@media (max-width: 979px) {
   /* The panel as wide as the headings and the boxes together. */
   .controls { position: relative; }
   .countries-dropdown { position: static; }
-  #gaps-dots-countries { max-width: 480px; }
 }
 /* Until the data first loads, the card's there at its size, with nothing in it but a
    spinner, if it takes long enough to notice. The sentence holds its room (dashboard.html),
@@ -484,7 +504,7 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border
 /* Set by the script, as hovering the country's line does it too. */
 .country-name.hovered { color: var(--fg); background: var(--border); }
 /* Wider than its button, in more columns, so it's shorter and covers less of the chart. */
-@media (min-width: 1010px) {
+@media (min-width: 980px) {
   #gaps-dots-countries { right: auto; width: 760px; }
   #gaps-dots-countries ul { columns: 5; }
 }
