@@ -1,4 +1,4 @@
-// The byline's Claude link: a dialog with a prompt for the visitor to copy into
+// The Claude link, at the end of the methodology: a dialog with a prompt for the visitor to copy into
 // a new Claude chat, then a button to open one. Open Claude stays off until the
 // prompt's copied, so a visitor doesn't land on an empty chat.
 //
