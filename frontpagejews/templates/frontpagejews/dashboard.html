@@ -72,9 +72,9 @@
                  alt="" />
             {{ site_name }}
           </h1>
+          {# The non-breaking space keeps the dot on the subtitle's line, so where the byline wraps, the line breaks after the dot, never before it. #}
           <p class="subtitle">
-            {{ subtitle }}
-            <span class="byline"><span class="separator">·</span> A project by <a href="https://ariabramowitz.me/" target="_blank" rel="noopener">Ari Abramowitz</a></span>
+            {{ subtitle_on_page }}&nbsp;<span class="byline">· <span class="credit">A project by <a href="https://ariabramowitz.me/" target="_blank" rel="noopener">Ari Abramowitz</a></span></span>
           </p>
         </div>
         <div class="controls">
