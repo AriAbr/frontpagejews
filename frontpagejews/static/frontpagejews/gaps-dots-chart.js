@@ -687,7 +687,10 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   if (isMovingIntoPlace) moveIntoPlace();
   scrollArea.addEventListener(
     "scroll",
-    () => fadeScrollEdges(scrollArea),
+    () => {
+      fadeScrollEdges(scrollArea);
+      rememberScrollFromEnd(scrollArea);
+    },
     { signal: drawingSignal(), passive: true },
   );
 
@@ -1913,10 +1916,14 @@ function zoomIcon(isZoomingIn) {
 
 // Whether the chart was wider than its box when last sized.
 let wasScrollable = false;
+// How far the chart's scrolled back from its right end, the latest year.
+let scrolledFromEnd = 0;
 
 // Sizes the chart to its box, or to the room its years need, scrolling sideways. It
 // starts at the latest year, and then stays where it's scrolled to when a choice
-// changes.
+// changes. Where it's scrolled to is measured from the right end, so when the window
+// narrows or widens, the latest years stay in view and the earliest ones go off the
+// left edge.
 function setChartWidth(scrollArea, yearCount) {
   scrollArea.style.setProperty("--axis-width", `${Y_AXIS_WIDTH + 1}px`);
   // The axis's copy beside it at that width too, before it's drawn, rather than a canvas's
@@ -1927,8 +1934,15 @@ function setChartWidth(scrollArea, yearCount) {
   // drawn (see pinnedAxis).
   scrollArea.firstElementChild.style.marginLeft = `-${Y_AXIS_WIDTH + 1}px`;
   const isScrollable = scrollArea.scrollWidth > scrollArea.clientWidth + 1;
-  if (isScrollable && !wasScrollable) scrollArea.scrollLeft = scrollArea.scrollWidth;
+  if (isScrollable && !wasScrollable) scrolledFromEnd = 0;
   wasScrollable = isScrollable;
+  const furthestScroll = scrollArea.scrollWidth - scrollArea.clientWidth;
+  scrollArea.scrollLeft = furthestScroll - scrolledFromEnd;
+}
+
+function rememberScrollFromEnd(scrollArea) {
+  const furthestScroll = scrollArea.scrollWidth - scrollArea.clientWidth;
+  scrolledFromEnd = furthestScroll - scrollArea.scrollLeft;
 }
 
 // The countries starting with a color, by code, with their colors: Israel, which the
