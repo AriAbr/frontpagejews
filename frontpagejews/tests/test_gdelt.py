@@ -275,7 +275,7 @@ def describe_fetch_gdelt_command():
         assert fetched_days[-1] == yesterday
 
     def test_skips_cached_days_and_counts_them(mocker):
-        """One line for them, not one per day: the deploy checks every day since 2015"""
+        """One line for them, not one per day: the daily fetch checks every day since 2015"""
         mocker.patch.object(gdelt, "load_day", side_effect=lambda day: {} if day.day < 3 else None)
         fetch_day = mocker.patch.object(
             gdelt, "fetch_day", return_value={"domains": {}, "files": 96, "files_expected": 96}

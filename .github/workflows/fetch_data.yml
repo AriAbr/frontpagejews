@@ -1,0 +1,148 @@
+# Fetches any GDELT or NYT day not yet fetched and the latest benchmarks, and
+# pushes them to the data branch. Then deploys the site (deploy.yml), so it
+# shows the new day. Runs daily, and by hand from the Actions tab.
+name: Fetch data
+on:
+  schedule:
+    # GDELT's last file for a day lands shortly after midnight UTC.
+    - cron: "30 1 * * *"
+  workflow_dispatch:
+
+# One fetch at a time; a newer one waits rather than racing it.
+concurrency:
+  group: fetch-data
+  cancel-in-progress: false
+
+env:
+  POETRY_VERSION: 1.8.2
+  PYTHON_VERSION: "3.12"
+  # manage.py needs a key to boot; nothing here is secret.
+  SECRET_KEY: "insecurekey"
+  # Print each day's line as it finishes, rather than buffered to the end.
+  PYTHONUNBUFFERED: "1"
+  # Reports errors in the fetches to Sentry. Not secret, but a repository
+  # variable rather than written here, so a fork's fetches don't report to
+  # this project.
+  SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    # Normally one new day. Room for a few hundred missing ones, at about 12
+    # seconds each.
+    timeout-minutes: 300
+    # To push the new days and benchmarks to the data branch.
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        id: setup-python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install poetry
+        uses: snok/install-poetry@v1
+        with:
+          version: ${{ env.POETRY_VERSION }}
+          virtualenvs-create: true
+          virtualenvs-in-project: true
+
+      - name: Load cached venv
+        id: cached-poetry-dependencies
+        uses: actions/cache@v4
+        with:
+          path: .venv
+          key: venv-${{ runner.os }}-python-${{ steps.setup-python.outputs.python-version }}-${{ hashFiles('**/poetry.lock') }}
+
+      - name: Install python dependencies
+        run: poetry install --no-interaction
+        if: steps.cached-poetry-dependencies.outputs.cache-hit != 'true'
+
+      # Every GDELT day fetched so far, one JSON file each, and the benchmarks,
+      # kept on a branch of their own that holds only data. Each run fetches any
+      # day missing from it and pushes the new ones back, so the history stays
+      # complete by itself. Changing how days are counted means refetching them
+      # all, with the Refetch GDELT workflow (refetch_gdelt.yml).
+      - name: Check out data
+        uses: actions/checkout@v4
+        with:
+          ref: data
+          path: var/data
+
+      # From GDELT 2's first full day, so a day missed for any reason is
+      # filled in; days already fetched are skipped in a moment.
+      - name: Fetch GDELT
+        run: poetry run python manage.py fetch_gdelt --start 2015-02-19
+
+      # Saved even if a later step fails, so no fetched day is lost.
+      - name: Push new GDELT days
+        if: always()
+        working-directory: var/data
+        run: |
+          git add gdelt
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet -m "chore: Add $(git diff --cached --name-only | wc -l) GDELT days"
+          # In case days were pushed from elsewhere meanwhile; each day is its own file.
+          git pull --quiet --rebase
+          git push
+
+      # The NYT's counts, from its own APIs (see frontpagejews/nyt.py), from the
+      # same first day to the end of 2026 (nyt.LAST_DAY), when the NYT's APIs
+      # shut down; nothing to fetch after that. Normally just yesterday, about 15
+      # of the 500 calls a day the key allows. The site doesn't show them, so a
+      # failed fetch doesn't stop the deploy; Sentry reports it.
+      - name: Fetch NYT
+        continue-on-error: true
+        run: poetry run python manage.py fetch_nyt --start 2015-02-19
+        env:
+          NYT_API_KEY: ${{ secrets.NYT_API_KEY }}
+          GEONAMES_USERNAME: ${{ secrets.GEONAMES_USERNAME }}
+
+      # Only the counts: nothing the NYT's APIs return is kept.
+      - name: Push new NYT days
+        if: always()
+        working-directory: var/data
+        run: |
+          # Nothing to add if the fetch failed before its first day.
+          if [ ! -d nyt ]; then exit 0; fi
+          git add nyt
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet -m "chore: Add $(git diff --cached --name-only | wc -l) NYT days"
+          git pull --quiet --rebase
+          git push
+
+      # Refetched every run, though they change monthly at most; if the fetch
+      # fails, keep the last copies.
+      - name: Fetch benchmarks
+        run: >-
+          poetry run python manage.py fetch_benchmarks
+          || (test -f var/data/benchmarks/population_history.json
+          && test -f var/data/benchmarks/gdp_history.json
+          && test -f var/data/benchmarks/conflict_deaths_history.json)
+
+      - name: Push benchmarks
+        working-directory: var/data
+        run: |
+          # Don't commit a .tmp left by a fetch that failed mid-write.
+          git add benchmarks/*_history.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet -m "chore: Update benchmarks"
+          git pull --quiet --rebase
+          git push
+
+  # Only once the fetch has succeeded, so a failed fetch leaves the site as
+  # it was.
+  deploy:
+    needs: fetch
+    uses: ./.github/workflows/deploy.yml
+    secrets: inherit

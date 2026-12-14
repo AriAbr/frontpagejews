@@ -22,5 +22,5 @@ make data
 ```
 
 The GDELT days and the benchmarks live on the `data` branch, which holds only
-data and is checked out at `var/data`; the deploy fetches any day that's missing,
-refetches the benchmarks and pushes them there.
+data and is checked out at `var/data`; the daily Fetch data workflow fetches any day
+that's missing, refetches the benchmarks, pushes them there, and then deploys.

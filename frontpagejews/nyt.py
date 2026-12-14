@@ -287,7 +287,7 @@ def call_api(url, params):
     Waits as long as the per-minute limit needs since the last call.
 
     The key goes in each call's URL, so the errors raised and logged have it
-    taken out, and leave out the errors they replace: the deploy sends them to
+    taken out, and leave out the errors they replace: the daily fetch sends them to
     Sentry. Nor is it kept in a variable, as Sentry records those too.
     """
     for wait in [*RETRY_WAITS, None]:

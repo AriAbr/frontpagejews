@@ -42,8 +42,8 @@ SECRET_KEY = os.getenv("SECRET_KEY")
 DEBUG = os.getenv("DEBUG", False) == "True"
 DJANGO_ENV = os.environ.get("DJANGO_ENV", "prod")
 
-# Sentry, for errors on the live page and in the deploy's fetches. Set only by
-# the deploy workflow, so local runs and tests report nothing. The page gets
+# Sentry, for errors on the live page and in the daily fetches. Set only by
+# the Deploy and Fetch data workflows, so local runs and tests report nothing. The page gets
 # the same DSN for the browser's errors; it isn't secret.
 SENTRY_DSN = os.getenv("SENTRY_DSN", "")
 if SENTRY_DSN and not DEBUG:

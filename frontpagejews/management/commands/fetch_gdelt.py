@@ -39,7 +39,7 @@ class Command(BaseCommand):
         if start > end:
             raise CommandError(f"--start {start} is after --end {end}")
 
-        # Counted rather than listed: the deploy checks every day since 2015.
+        # Counted rather than listed: the daily fetch checks every day since 2015.
         days_already_cached = 0
         for offset in range((end - start).days + 1):
             day = start + timedelta(days=offset)
