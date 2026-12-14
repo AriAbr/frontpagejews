@@ -10,7 +10,8 @@ GDP, conflict deaths, market moves).
 reduces them to per-domain article counts by the set of countries each
 mentions, and caches one JSON file per day under `var/data/gdelt/`. `var/data`
 is a worktree of the `data` branch, which holds every day since 2015; the
-deploy pushes each new day to it. Refetching it all takes about an hour with
+Fetch data workflow (`fetch_data.yml`) pushes each new day to it daily, then
+runs the deploy. Refetching it all takes about an hour with
 the Refetch GDELT workflow (`refetch_gdelt.yml`, run by hand), and more than a
 day on one machine, so treat it as data, not a cache.
 `manage.py fetch_benchmarks` caches World Bank population and GDP and UCDP's

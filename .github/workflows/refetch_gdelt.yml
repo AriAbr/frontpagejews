@@ -3,8 +3,8 @@
 # split into chunks fetched in parallel, so all of it takes about an hour
 # rather than a day or more on one machine.
 #
-# The days are pushed to the data branch as one commit, and the next deploy
-# shows them. If they turn out wrong, reverting that commit brings back the
+# The days are pushed to the data branch as one commit, and then the site is
+# deployed to show them. If they turn out wrong, reverting that commit brings back the
 # old ones.
 name: Refetch GDELT
 on:
@@ -134,9 +134,15 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit --quiet -m "chore: Refetch $(git diff --cached --name-only | wc -l) GDELT days"
-          # The deploy may have pushed new days meanwhile.
+          # The daily fetch may have pushed new days meanwhile.
           if ! git pull --quiet --rebase; then
-            echo "::error::The deploy pushed a day this refetch also has. Re-run this job to collect the days again on top of it."
+            echo "::error::The daily fetch pushed a day this refetch also has. Re-run this job to collect the days again on top of it."
             exit 1
           fi
           git push
+
+  # So the site shows the refetched days without waiting for the daily fetch.
+  deploy:
+    needs: collect
+    uses: ./.github/workflows/deploy.yml
+    secrets: inherit

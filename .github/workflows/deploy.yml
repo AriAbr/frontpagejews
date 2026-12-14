@@ -1,42 +1,34 @@
-# Fetches any GDELT or NYT day not yet fetched, builds the static site and
-# deploys it to Netlify. Runs daily, on every push to main (so code changes go
-# live), and by hand from the Actions tab.
+# Builds the static site from the data branch and deploys it to Netlify. Fetches
+# nothing: the Fetch data workflow (fetch_data.yml) does that daily, and runs
+# this once it's done. Also runs on every push to main, so code changes go
+# live, and by hand from the Actions tab.
 name: Deploy
 on:
-  schedule:
-    # GDELT's last file for a day lands shortly after midnight UTC.
-    - cron: "30 1 * * *"
   push:
     branches:
       - main
   workflow_dispatch:
-
-# One deploy at a time; a newer one waits rather than racing it.
-concurrency:
-  group: deploy
-  cancel-in-progress: false
+  workflow_call:
 
 env:
   POETRY_VERSION: 1.8.2
   PYTHON_VERSION: "3.12"
   # manage.py needs a key to boot; nothing here is secret.
   SECRET_KEY: "insecurekey"
-  # Print each day's line as it finishes, rather than buffered to the end.
-  PYTHONUNBUFFERED: "1"
-  # Reports errors in the fetches, and the built page's, to Sentry. Not secret,
-  # since it's in every page's source, but a repository variable rather than
-  # written here, so a fork's deploys don't report to this project.
+  # Reports the built page's errors to Sentry. Not secret, since it's in every
+  # page's source, but a repository variable rather than written here, so a
+  # fork's site doesn't report to this project.
   SENTRY_DSN: ${{ vars.SENTRY_DSN }}
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    # Normally one new day. Room for a few hundred missing ones, at about 12
-    # seconds each.
-    timeout-minutes: 300
-    # To push the new GDELT days and benchmarks to the data branch.
-    permissions:
-      contents: write
+    timeout-minutes: 30
+    # One deploy at a time; a newer one waits rather than racing it. Set on the
+    # job rather than the workflow, so it holds when Fetch data runs this too.
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
 
     steps:
       - uses: actions/checkout@v4
@@ -65,83 +57,13 @@ jobs:
         run: poetry install --no-interaction
         if: steps.cached-poetry-dependencies.outputs.cache-hit != 'true'
 
-      # Every GDELT day fetched so far, one JSON file each, and the benchmarks,
-      # kept on a branch of their own that holds only data. Each run fetches any
-      # day missing from it and pushes the new ones back, so the history stays
-      # complete by itself. Changing how days are counted means refetching them
-      # all, with the Refetch GDELT workflow (refetch_gdelt.yml).
+      # Every day fetched so far, and the benchmarks, from the branch that
+      # holds only data.
       - name: Check out data
         uses: actions/checkout@v4
         with:
           ref: data
           path: var/data
-
-      # From GDELT 2's first full day, so a day missed for any reason is
-      # filled in; days already fetched are skipped in a moment.
-      - name: Fetch GDELT
-        run: poetry run python manage.py fetch_gdelt --start 2015-02-19
-
-      # Saved even if a later step fails, so no fetched day is lost.
-      - name: Push new GDELT days
-        if: always()
-        working-directory: var/data
-        run: |
-          git add gdelt
-          if git diff --cached --quiet; then exit 0; fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit --quiet -m "chore: Add $(git diff --cached --name-only | wc -l) GDELT days"
-          # In case days were pushed from elsewhere meanwhile; each day is its own file.
-          git pull --quiet --rebase
-          git push
-
-      # The NYT's counts, from its own APIs (see frontpagejews/nyt.py), from the
-      # same first day to the end of 2026 (nyt.LAST_DAY), when the NYT's APIs
-      # shut down; nothing to fetch after that. Normally just yesterday, about 15
-      # of the 500 calls a day the key allows. The site doesn't show them, so a
-      # failed fetch doesn't stop the deploy; Sentry reports it.
-      - name: Fetch NYT
-        continue-on-error: true
-        run: poetry run python manage.py fetch_nyt --start 2015-02-19
-        env:
-          NYT_API_KEY: ${{ secrets.NYT_API_KEY }}
-          GEONAMES_USERNAME: ${{ secrets.GEONAMES_USERNAME }}
-
-      # Only the counts: nothing the NYT's APIs return is kept.
-      - name: Push new NYT days
-        if: always()
-        working-directory: var/data
-        run: |
-          # Nothing to add if the fetch failed before its first day.
-          if [ ! -d nyt ]; then exit 0; fi
-          git add nyt
-          if git diff --cached --quiet; then exit 0; fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit --quiet -m "chore: Add $(git diff --cached --name-only | wc -l) NYT days"
-          git pull --quiet --rebase
-          git push
-
-      # Refetched every run, though they change monthly at most; if the fetch
-      # fails, keep the last copies.
-      - name: Fetch benchmarks
-        run: >-
-          poetry run python manage.py fetch_benchmarks
-          || (test -f var/data/benchmarks/population_history.json
-          && test -f var/data/benchmarks/gdp_history.json
-          && test -f var/data/benchmarks/conflict_deaths_history.json)
-
-      - name: Push benchmarks
-        working-directory: var/data
-        run: |
-          # Don't commit a .tmp left by a fetch that failed mid-write.
-          git add benchmarks/*_history.json
-          if git diff --cached --quiet; then exit 0; fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit --quiet -m "chore: Update benchmarks"
-          git pull --quiet --rebase
-          git push
 
       - name: Build site
         run: poetry run python manage.py build_site
