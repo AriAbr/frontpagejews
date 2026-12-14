@@ -125,7 +125,7 @@
           </div>
         </div>
       </header>
-      {# In place of the masthead once it scrolls away, so what's compared stays in view beside every chart, and in screenshots of it. The script fills in the summary. #}
+      {# In place of the masthead once it scrolls away, so the site's name stays in view above the chart, and in screenshots of it. #}
       <div class="summary-bar" id="summary-bar">
         <div class="title-row">
           <strong>
@@ -136,9 +136,7 @@
                  alt="" />
             {{ site_name }}
           </strong>
-          <a href="#">Change</a>
         </div>
-        <div id="summary"></div>
       </div>
       {# Holds its space while the data first loads, so what's below doesn't jump down when the chart's drawn. #}
       <div id="charts" class="loading">
