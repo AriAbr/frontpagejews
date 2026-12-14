@@ -29,16 +29,12 @@ h1 { font-size: 1.4rem; margin: 0; }
    put them flush with the column's edge and 0.35em from the name, and
    vertical-align puts their foot on the baseline. */
 .logo { width: 1.12em; height: 1.12em; vertical-align: -0.2em; margin: 0 -0.05em 0 -0.2em; }
-/* Always on a line of its own, under the title. */
-.masthead .subtitle { margin: 0; flex-basis: 100%; }
-/* Who made it, smaller, after the subtitle and a dot. Where the two won't fit
-   on one line, on a line of its own under it, with no dot to start it. */
-.masthead .byline { display: block; font-size: 0.85rem; }
-.masthead .byline .separator { display: none; }
-@media (min-width: 640px) {
-  .masthead .byline { display: inline; }
-  .masthead .byline .separator { display: inline; }
-}
+/* Always on a line of its own, under the title. Where it wraps, never with one word
+   left alone on the last line. */
+.masthead .subtitle { margin: 0; flex-basis: 100%; text-wrap: pretty; }
+/* Who made it, smaller, after the subtitle and a dot, in one piece. */
+.masthead .byline { font-size: 0.85rem; }
+.masthead .byline .credit { white-space: nowrap; }
 /* Across the window, with its text lined up with the page's column. */
 .summary-bar { visibility: hidden; position: fixed; top: 0; left: 0; right: 0; z-index: 20;
                padding: 8px max(16px, calc((100% - 1000px) / 2)); background: var(--bg);
