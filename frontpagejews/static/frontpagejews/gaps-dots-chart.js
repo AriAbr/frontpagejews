@@ -102,7 +102,7 @@ const LINE_WORD_COLOR = "#a8a29e99";
 // From the baseline of "Expected" to each word's, in pixels. "under" is further, as the
 // "p" of "Expected" hangs below it, so the room between the letters is the same either way.
 const OVER_WORD_SPACING = 17;
-const UNDER_WORD_SPACING = 20;
+const UNDER_WORD_SPACING = 21;
 // The arrow before each word, pointing away from the line, its length, and the room
 // between it and the word, in pixels.
 const LINE_ARROW_LENGTH = 8;
@@ -2345,13 +2345,13 @@ const yAxisLabels = {
     ctx.textBaseline = "middle";
     for (const { value } of scales.y.ticks) {
       const label = value === 0 ? "Expected" : MULTIPLES.figureLabel(value);
-      fillTextOnLine(ctx, label, middle, scales.y.getPixelForValue(value));
+      fillTextOnLine(ctx, label, middle, sharpLineY(scales.y, value));
     }
     const section = chart.$tooFewSection;
     // As high as the words over the line can go: the top of the plot, or the line under the
     // section for too few deaths.
     const highestY = section ? scales.y.getPixelForValue(section.bottom) : chartArea.top;
-    const expectedY = scales.y.getPixelForValue(0);
+    const expectedY = sharpLineY(scales.y, 0);
     // Up, -1, for over the line; down, 1, for under it.
     for (const direction of [-1, 1]) {
       const word = direction === -1 ? "over" : "under";
@@ -2369,7 +2369,7 @@ const yAxisLabels = {
       ctx.lineWidth = 1;
       ctx.lineCap = "round";
       ctx.beginPath();
-      drawAxisBreak(ctx, middle, Math.round(scales.y.getPixelForValue(section.bottom)) + 0.5);
+      drawAxisBreak(ctx, middle, sharpLineY(scales.y, section.bottom));
       ctx.stroke();
       const titleY = scales.y.getPixelForValue(section.y);
       for (const [index, line] of section.label.entries()) {
@@ -2754,13 +2754,12 @@ const axisLines = {
   beforeDatasetsDraw(chart) {
     const { ctx, chartArea, scales } = chart;
     const section = chart.$tooFewSection;
-    // In the middle of a pixel, so they're sharp.
-    const breakY = section ? Math.round(scales.y.getPixelForValue(section.bottom)) + 0.5 : null;
+    const breakY = section ? sharpLineY(scales.y, section.bottom) : null;
     ctx.save();
     // From the first year, as the countries' lines are, to the last.
     const referenceLinesLeft = scales.x.getPixelForValue(0);
     if (breakY !== null) drawReferenceLine(ctx, referenceLinesLeft, chartArea.right, breakY, TOO_FEW_SECTION_LINE_COLOR);
-    const expectedY = Math.round(scales.y.getPixelForValue(0)) + 0.5;
+    const expectedY = sharpLineY(scales.y, 0);
     drawReferenceLine(ctx, referenceLinesLeft, chartArea.right, expectedY, EXPECTED_LINE_COLOR);
     // The grid lines, from the same place.
     ctx.strokeStyle = GRID_COLOR;
@@ -2770,7 +2769,7 @@ const axisLines = {
     ctx.beginPath();
     for (const { value } of scales.y.ticks) {
       if (value === 0) continue;
-      const gridY = Math.round(scales.y.getPixelForValue(value)) + 0.5;
+      const gridY = sharpLineY(scales.y, value);
       ctx.moveTo(referenceLinesLeft, gridY);
       ctx.lineTo(chartArea.right, gridY);
     }
@@ -2778,6 +2777,12 @@ const axisLines = {
     ctx.restore();
   },
 };
+
+// Where the line across at a value on the y scale is drawn: in the middle of a pixel, so it's
+// sharp. The labels on the left axis are centered on the same place, so they sit right on it.
+function sharpLineY(yScale, value) {
+  return Math.round(yScale.getPixelForValue(value)) + 0.5;
+}
 
 // A line across, from left to right, in big round dots (see REFERENCE_LINE_DOT_SIZE).
 function drawReferenceLine(ctx, left, right, y, color) {
