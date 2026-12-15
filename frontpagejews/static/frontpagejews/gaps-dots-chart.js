@@ -106,6 +106,8 @@ const MIN_YEAR_WIDTH = 64;
 // How much bigger the hovered country's dots grow, and how fast.
 const HOVER_GROWTH = 2;
 const HOVER_GROWTH_MS = 200;
+// Chart.js draws a dot's edge, in its color, this wide, half of it outside its radius.
+const DOT_EDGE_WIDTH = 1;
 // How long zooming out takes, and back.
 const ZOOM_MS = 500;
 // The lines joining a country's dots: faint and thin for a gray country.
@@ -612,6 +614,7 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
           clip: false,
           backgroundColor: dotColor,
           borderColor: dotColor,
+          borderWidth: DOT_EDGE_WIDTH,
           pointRadius: dotRadius,
         },
       ],
@@ -2810,15 +2813,16 @@ const pinnedAndHoveredInFront = {
 
 // Draws a dot again, over the lines. A combined dot is striped: a stripe for each country,
 // in its color or the gray of its line, on the side its line runs on, and ringed in the
-// background color.
+// background color, outside it, so its stripes are as big as a dot of one color with its
+// edge (see DOT_EDGE_WIDTH).
 function drawDot(chart, dot, element) {
   const { ctx, chartArea } = chart;
   if (!isOnSeveralLines(dot)) {
     element.draw(ctx, chartArea);
     return;
   }
-  const radius = element.options.radius;
-  if (dot.isPastEdge || radius === 0) return;
+  if (dot.isPastEdge || element.options.radius === 0) return;
+  const radius = element.options.radius + DOT_EDGE_WIDTH / 2;
   const colors = chart.$memberColors(dot);
   // Turned so the stripes run along the line.
   const [before, after] = lineThrough(chart, dot, element);
@@ -2836,8 +2840,11 @@ function drawDot(chart, dot, element) {
     ctx.fillRect(-radius, -radius + turn * stripe, 2 * radius, stripe);
   }
   ctx.restore();
+  const ringWidth = 1;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius + ringWidth / 2, 0, 2 * Math.PI);
   ctx.strokeStyle = BACKGROUND;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = ringWidth;
   ctx.stroke();
   ctx.restore();
 }
