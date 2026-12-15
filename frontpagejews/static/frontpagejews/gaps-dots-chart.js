@@ -31,9 +31,9 @@
 // The countries with a color are picked over the card, beside the page's other choices:
 // a button shows them, and opens a panel with every country's name (see
 // drawCountryNames). Hovering a name, or one of the country's dots, grows its dots in
-// every year, white if it has no color, and clicking it gives it a color, which clicking
-// its name again takes away: up to MAX_PICKED countries besides Israel, which always has
-// its own, the first picked making room for one more. It starts with only four, so it's not
+// every year into rings, white if it has no color, and clicking it gives it a color, which
+// clicking its name again takes away: up to MAX_PICKED countries besides Israel, which always
+// has its own, the first picked making room for one more. It starts with only four, so it's not
 // too much to take in at once (see highlightedColors). A country's dots in back-to-back
 // years are joined by a line under them, faint for the gray, in its color for the rest;
 // a year without a dot leaves a break. Each colored country, and the hovered one, has
@@ -106,6 +106,10 @@ const MIN_YEAR_WIDTH = 64;
 // How much bigger the hovered country's dots grow, and how fast.
 const HOVER_GROWTH = 2;
 const HOVER_GROWTH_MS = 200;
+// As a hovered dot grows, a hole the color of the background opens in its middle, leaving
+// a ring this thick: a shape the other countries' dots don't have, so it stands out by
+// more than its color.
+const HOVERED_RING_WIDTH = 2.5;
 // Chart.js draws a dot's edge, in its color, this wide, half of it outside its radius.
 const DOT_EDGE_WIDTH = 1;
 // How long zooming out takes, and back.
@@ -563,11 +567,11 @@ export function drawGapsDotsChart({ years, names, benchmarkDisplaySettings, focu
   };
   const dotRadius = context => {
     const dot = context.raw;
-    const isHovered = sharesCountry(dot.code, hoveredCode);
     // It has an arrow instead (see pastEdgeLabels).
     if (dot.isPastEdge) return 0;
-    if (isAnyPinned(dot.code)) return PINNED_DOT_RADIUS + (isHovered || dot === panelDot ? HOVER_GROWTH : 0);
-    if (dot === panelDot) return PINNED_DOT_RADIUS + HOVER_GROWTH;
+    const isHovered = sharesCountry(dot.code, hoveredCode);
+    if (isHovered || dot === panelDot) return PINNED_DOT_RADIUS + HOVER_GROWTH;
+    if (isAnyPinned(dot.code)) return PINNED_DOT_RADIUS;
     if (isHoveredOrInSentence(dot.code)) return HOVERED_GRAY_DOT_RADIUS;
     return dot.isAlone ? LONE_DOT_RADIUS : 0;
   };
@@ -2807,9 +2811,28 @@ const pinnedAndHoveredInFront = {
       ctx.restore();
       for (const point of hoveredPoints) hoveredDots.set(point.dot, point.element);
     }
-    for (const [dot, element] of hoveredDots) drawDot(chart, dot, element);
+    for (const [dot, element] of hoveredDots) {
+      drawDot(chart, dot, element);
+      hollowOut(ctx, element);
+    }
   },
 };
+
+// Fills a hovered dot's middle with the background, leaving a ring HOVERED_RING_WIDTH thick
+// once it's grown. The hole opens as the dot grows. A combined dot's stripes are left as a
+// striped ring.
+function hollowOut(ctx, element) {
+  const grownFraction = (element.options.radius - PINNED_DOT_RADIUS) / HOVER_GROWTH;
+  const openHoleRadius = PINNED_DOT_RADIUS + HOVER_GROWTH - HOVERED_RING_WIDTH;
+  const holeRadius = openHoleRadius * Math.min(1, grownFraction);
+  if (holeRadius <= 0) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(element.x, element.y, holeRadius, 0, 2 * Math.PI);
+  ctx.fillStyle = BACKGROUND;
+  ctx.fill();
+  ctx.restore();
+}
 
 // Draws a dot again, over the lines. A combined dot is striped: a stripe for each country,
 // in its color or the gray of its line, on the side its line runs on, and ringed in the
