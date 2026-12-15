@@ -92,11 +92,21 @@ const MAX_NUDGED = 0.18;
 const PLOT_HEIGHT = 300;
 // The left axis's width, in pixels: enough for "Expected".
 const Y_AXIS_WIDTH = 60;
-// From the line to the first number either way, so there are only a few.
+// From the line to the first number either way, so there are only a few, and so the words
+// beside the line and their arrows fit between them.
 const MIN_LINE_SPACING = 40;
-// The arrows over and under "Expected", and how far they are from its middle, in pixels.
-const EXPECTED_ARROW_LENGTH = 9;
-const EXPECTED_ARROW_DISTANCE = 17;
+// The word over the expected line and the one under it, on the left axis, as the popup
+// says it ("1.9× over"): smaller and fainter than the numbers, so they don't crowd the line.
+const LINE_WORD_FONT_SIZE = 10;
+const LINE_WORD_COLOR = "#a8a29e99";
+// From the baseline of "Expected" to each word's, in pixels. "under" is further, as the
+// "p" of "Expected" hangs below it, so the room between the letters is the same either way.
+const OVER_WORD_SPACING = 17;
+const UNDER_WORD_SPACING = 20;
+// The arrow before each word, pointing away from the line, its length, and the room
+// between it and the word, in pixels.
+const LINE_ARROW_LENGTH = 8;
+const LINE_ARROW_GAP = 3;
 // From the left axis to the first year's middle, in pixels: enough for the year when it's
 // picked out (see yearBadge).
 const FIRST_YEAR_ROOM = 22;
@@ -2319,10 +2329,10 @@ function showCutoffNote({ noun }) {
 }
 
 // A Chart.js plugin writing the left axis's labels, all centered across it: a number
-// at each grid line, and "Expected" at the line, with an arrow up from it and another
-// down, to more than expected and less, unless it would run past the plot, and the section's
-// for too few deaths, "Under 25 deaths". Before the dots, for pinnedAxis to copy
-// with the axis.
+// at each grid line, "Expected" at the line, "over" over it and "under" under it, each with an
+// arrow before it pointing away from the line, unless it would run past the plot or into
+// the section for too few deaths; and that section's title, "Under 25 deaths".
+// Before the dots, for pinnedAxis to copy with the axis.
 const yAxisLabels = {
   id: "yAxisLabels",
   beforeDatasetsDraw(chart) {
@@ -2335,14 +2345,24 @@ const yAxisLabels = {
     ctx.textBaseline = "middle";
     for (const { value } of scales.y.ticks) {
       const label = value === 0 ? "Expected" : MULTIPLES.figureLabel(value);
-      ctx.fillText(label, middle, scales.y.getPixelForValue(value));
-    }
-    for (const direction of [-1, 1]) {
-      const arrowY = scales.y.getPixelForValue(0) + direction * EXPECTED_ARROW_DISTANCE;
-      const isBesidePlot = arrowY - EXPECTED_ARROW_LENGTH / 2 >= chartArea.top && arrowY + EXPECTED_ARROW_LENGTH / 2 <= chartArea.bottom;
-      if (isBesidePlot) drawArrow(ctx, middle, arrowY, (direction * Math.PI) / 2, Chart.defaults.color, EXPECTED_ARROW_LENGTH);
+      fillTextOnLine(ctx, label, middle, scales.y.getPixelForValue(value));
     }
     const section = chart.$tooFewSection;
+    // As high as the words over the line can go: the top of the plot, or the line under the
+    // section for too few deaths.
+    const highestY = section ? scales.y.getPixelForValue(section.bottom) : chartArea.top;
+    const expectedY = scales.y.getPixelForValue(0);
+    // Up, -1, for over the line; down, 1, for under it.
+    for (const direction of [-1, 1]) {
+      const word = direction === -1 ? "over" : "under";
+      const expectedBaseline = expectedY + capitalHeight(ctx) / 2;
+      const spacing = direction === -1 ? OVER_WORD_SPACING : UNDER_WORD_SPACING;
+      const wordBaseline = expectedBaseline + direction * spacing;
+      // The top of "over", or the bottom of "under", near enough.
+      const outerEdgeY = direction === -1 ? wordBaseline - LINE_WORD_FONT_SIZE : wordBaseline;
+      const fits = direction === -1 ? outerEdgeY >= highestY : outerEdgeY <= chartArea.bottom;
+      if (fits) drawLineWord(ctx, word, middle, wordBaseline, direction);
+    }
     if (section) {
       // Beside the line under it, with the numbers, marking the break in the scale.
       ctx.strokeStyle = Chart.defaults.color;
@@ -2359,6 +2379,43 @@ const yAxisLabels = {
     ctx.restore();
   },
 };
+
+// Writes text with its capital letters centered on y, so it sits squarely on a line there.
+// A "middle" baseline centers the font's whole height instead, leaving the letters a little high.
+function fillTextOnLine(ctx, text, x, y) {
+  ctx.save();
+  ctx.textBaseline = "alphabetic";
+  ctx.fillText(text, x, y + capitalHeight(ctx) / 2);
+  ctx.restore();
+}
+
+// How tall a capital letter is in the context's font, in pixels.
+function capitalHeight(ctx) {
+  return ctx.measureText("E").actualBoundingBoxAscent;
+}
+
+// How tall a lowercase letter like "x" is in the context's font, in pixels.
+function lowercaseHeight(ctx) {
+  return ctx.measureText("x").actualBoundingBoxAscent;
+}
+
+// A word beside the expected line on the left axis, with an arrow before it pointing up,
+// direction -1, or down, 1: the two centered together at middle, the word on baseline.
+function drawLineWord(ctx, word, middle, baseline, direction) {
+  ctx.save();
+  ctx.font = `${LINE_WORD_FONT_SIZE}px ${Chart.defaults.font.family}`;
+  ctx.fillStyle = LINE_WORD_COLOR;
+  ctx.textBaseline = "alphabetic";
+  const wordWidth = ctx.measureText(word).width;
+  const bothWidth = LINE_ARROW_LENGTH + LINE_ARROW_GAP + wordWidth;
+  const arrowX = middle - bothWidth / 2 + LINE_ARROW_LENGTH / 2;
+  const wordX = middle + bothWidth / 2 - wordWidth / 2;
+  // Level with the lowercase letters' middle.
+  const arrowY = baseline - lowercaseHeight(ctx) / 2;
+  drawArrow(ctx, arrowX, arrowY, (direction * Math.PI) / 2, LINE_WORD_COLOR, LINE_ARROW_LENGTH);
+  ctx.fillText(word, wordX, baseline);
+  ctx.restore();
+}
 
 // A Chart.js plugin marking the years a country with a color, or the hovered one, is past
 // the chart's edge: an arrow off it, and the gap, "↓ 85×", in the country's color. Two in
